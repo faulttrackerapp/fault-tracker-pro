@@ -12,10 +12,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.yourname.faulttrackerpro",
+      "bundleIdentifier": "com.juanbarron.faulttrackerpro",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "We use your location to alert you about nearby earthquakes.",
-        "NSLocationAlwaysUsageDescription": "Background location lets us send you earthquake alerts even when the app is closed."
+        "NSLocationAlwaysUsageDescription": "Background location lets us send you earthquake alerts even when the app is closed.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -23,7 +24,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#07090f"
       },
-      "package": "com.yourname.faulttrackerpro",
+      "package": "com.juanbarron.faulttrackerpro",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
