@@ -7,7 +7,7 @@
  * SETUP: npx expo install react-native-maps
  */
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { getVisibleFaults, TYPE_COLORS } from '../constants/faults';
 import { modelProb, getRisk } from '../utils/seismic';
@@ -46,9 +46,9 @@ export default function MapScreen({ navigation }) {
       <MapView
         ref={mapRef}
         style={s.map}
-        provider={PROVIDER_GOOGLE}
+        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
         initialRegion={CONFIG.mapInitialRegion}
-        customMapStyle={DARK_MAP_STYLE}
+        customMapStyle={Platform.OS === 'android' ? DARK_MAP_STYLE : undefined}
         onMapReady={fitToFaults}
       >
         {faults.map(f => {
