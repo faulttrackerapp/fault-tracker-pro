@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Fault Tracker Pro",
+    "slug": "fault-tracker-pro",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#07090f"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.yourname.faulttrackerpro",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "We use your location to alert you about nearby earthquakes.",
+        "NSLocationAlwaysUsageDescription": "Background location lets us send you earthquake alerts even when the app is closed."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#07090f"
+      },
+      "package": "com.yourname.faulttrackerpro",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#ef4444",
+          "sounds": []
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow Fault Tracker Pro to use your location for earthquake proximity alerts."
+        }
+      ],
+      "expo-font"
+    ]
+  }
+}

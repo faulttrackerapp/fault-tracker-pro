@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+.claude/
+dist/
+web-build/
+*.log
+.DS_Store
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
