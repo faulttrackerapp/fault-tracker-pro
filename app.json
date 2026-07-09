@@ -2,6 +2,7 @@
   "expo": {
     "name": "Fault Tracker Pro",
     "slug": "fault-tracker-pro",
+    "owner": "jr_barron87",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -27,8 +28,15 @@
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE"
-      ]
+        "VIBRATE",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyA7mMKPITeUiY0QbsKQf0gvxhNicBUeEvo"
+        }
+      }
     },
     "plugins": [
       [
@@ -46,6 +54,11 @@
         }
       ],
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "fb65bd8d-93dd-4fe0-8fdb-185c2bcf8535"
+      }
+    }
   }
 }
