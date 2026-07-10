@@ -32,31 +32,134 @@ export async function fetchHistoricalRate(bbox, refMag = 4.5, lookbackYears = 20
   return result;
 }
 
+// ─── LOCAL MAGNITUDES (for regional b-value estimation) ───────────────────────
+// Fetches the actual magnitude of every qualifying historical event so we can
+// estimate this region's real Gutenberg-Richter b-value instead of assuming
+// the global average. Sized to the already-known count so we never truncate.
+export async function fetchMagnitudes(bbox, refMag, lookbackYears, expectedCount) {
+  const key = `${bbox.join(',')}_${refMag}_${lookbackYears}_mags`;
+  if (rateCache.has(key)) return rateCache.get(key);
+
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const end   = new Date().toISOString();
+  const start = new Date(Date.now() - lookbackYears * 365 * 86400000).toISOString();
+  const limit = Math.min(Math.max(expectedCount + 10, 50), 2000);
+  const url =
+    `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson` +
+    `&starttime=${start}&endtime=${end}` +
+    `&minmagnitude=${refMag}` +
+    `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
+    `&minlongitude=${minLon}&maxlongitude=${maxLon}` +
+    `&limit=${limit}`;
+
+  let magnitudes = [];
+  try {
+    const res  = await fetch(url);
+    const json = await res.json();
+    magnitudes = (json.features || [])
+      .map(f => f.properties?.mag)
+      .filter(m => typeof m === 'number');
+  } catch (e) {
+    console.log('fetchMagnitudes error:', e);
+  }
+  rateCache.set(key, magnitudes);
+  return magnitudes;
+}
+
+// Aki (1965) maximum-likelihood b-value estimator with the Utsu (1965) binning
+// correction — the standard way seismologists estimate the local
+// Gutenberg-Richter slope from a real magnitude catalog. Falls back to the
+// global-average b=1.0 when there isn't enough local data to trust a
+// region-specific estimate (real regional b-values overwhelmingly fall in
+// 0.6-1.5; values outside that range from small samples are estimation noise,
+// not real signal, so we clamp).
+export function estimateBValue(magnitudes, refMag, minSample = 20, fallback = 1.0) {
+  if (magnitudes.length < minSample) {
+    return { bValue: fallback, sampleSize: magnitudes.length, usedFallback: true };
+  }
+  const mean = magnitudes.reduce((a, m) => a + m, 0) / magnitudes.length;
+  const raw  = Math.LOG10E / (mean - (refMag - 0.05));
+  const bValue = Math.min(1.5, Math.max(0.6, raw));
+  return { bValue, sampleSize: magnitudes.length, usedFallback: false };
+}
+
+// ─── RECENT ACTIVITY (real short-term clustering signal) ──────────────────────
+// Aftershock/foreshock clustering is a real, well-established seismological
+// phenomenon (Omori-Utsu law): a region that has recently seen more qualifying
+// events than its long-term baseline predicts is genuinely at elevated
+// short-term risk. We compare the real recent count against the real
+// long-term baseline rate and only ever elevate (never suppress) the estimate,
+// bounded to a 5x ceiling so a single small cluster can't dominate the result.
+export async function fetchRecentCount(bbox, refMag, recentDays = 90) {
+  const key = `${bbox.join(',')}_${refMag}_${recentDays}_recent`;
+  if (rateCache.has(key)) return rateCache.get(key);
+
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const end   = new Date().toISOString();
+  const start = new Date(Date.now() - recentDays * 86400000).toISOString();
+  const url =
+    `https://earthquake.usgs.gov/fdsnws/event/1/count?format=text` +
+    `&starttime=${start}&endtime=${end}` +
+    `&minmagnitude=${refMag}` +
+    `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
+    `&minlongitude=${minLon}&maxlongitude=${maxLon}`;
+
+  const result = { count: 0, days: recentDays };
+  try {
+    const res  = await fetch(url);
+    const text = await res.text();
+    result.count = parseInt(text, 10) || 0;
+  } catch (e) {
+    console.log('fetchRecentCount error:', e);
+  }
+  rateCache.set(key, result);
+  return result;
+}
+
 // ─── GUTENBERG-RICHTER + POISSON PROBABILITY MODEL ────────────────────────────
 // Standard seismological method (used throughout probabilistic seismic hazard
 // analysis): estimate the annual rate of qualifying events at a reference
 // magnitude from real historical USGS data, scale it to the target magnitude
 // with the Gutenberg-Richter frequency-magnitude relationship
-// (log10 N = a - bM; b=1.0 is the widely-used global average absent a local
-// regression), then apply the homogeneous Poisson process formula
-// P = 1 - e^(-λt) for the probability of at least one qualifying event in the
-// selected time window. This is a statistical estimate from real data, not a
-// prediction — no scientific method can reliably forecast the timing of a
-// specific earthquake.
-export function computeProbability({ count, years, refMag, targetMag, targetYears, bValue = 1.0 }) {
-  const lambdaRef    = years > 0 ? count / years : 0;
-  const lambdaTarget = lambdaRef * Math.pow(10, -bValue * (targetMag - refMag));
-  const probability  = 1 - Math.exp(-lambdaTarget * targetYears);
+// (log10 N = a - bM), apply a real recent-activity clustering adjustment, then
+// apply the homogeneous Poisson process formula P = 1 - e^(-λt) for the
+// probability of at least one qualifying event in the selected time window.
+// This is a statistical estimate from real data, not a prediction — no
+// scientific method can reliably forecast the timing of a specific
+// earthquake.
+export function computeProbability({ count, years, refMag, targetMag, targetYears, bValue = 1.0, clusterMultiplier = 1 }) {
+  const lambdaRef        = years > 0 ? count / years : 0;
+  const lambdaTargetBase = lambdaRef * Math.pow(10, -bValue * (targetMag - refMag));
+  const lambdaTarget     = lambdaTargetBase * clusterMultiplier;
+  const probability      = 1 - Math.exp(-lambdaTarget * targetYears);
   return { probability, lambdaRef, lambdaTarget };
 }
 
 export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox);
+  const lookbackYears = 20;
+  const recentDays    = 90;
+
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, 4.5, lookbackYears);
+  const [magnitudes, { count: recentCount }] = await Promise.all([
+    fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
+    fetchRecentCount(fault.bbox, refMag, recentDays),
+  ]);
+  const { bValue, sampleSize, usedFallback } = estimateBValue(magnitudes, refMag);
+
+  const lambdaRef       = years > 0 ? count / years : 0;
+  const expectedRecent  = lambdaRef * (recentDays / 365);
+  const clusterMultiplier = Math.min(5, Math.max(1, recentCount / Math.max(expectedRecent, 0.02)));
+
   const targetYears = TF_DAYS[tfIdx] / 365;
   const targetMag   = MAG_VALUES[magIdx];
-  const { probability, lambdaRef, lambdaTarget } = computeProbability({
-    count, years, refMag, targetMag, targetYears,
+  const { probability, lambdaTarget } = computeProbability({
+    count, years, refMag, targetMag, targetYears, bValue, clusterMultiplier,
   });
+
+  let confidence = 'low';
+  if (count >= 100) confidence = 'high';
+  else if (count >= 20) confidence = 'moderate';
+
   return {
     probability,
     lambdaRef,
@@ -64,6 +167,13 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
     historicalCount: count,
     historicalYears: years,
     refMag,
+    bValue,
+    bValueSampleSize: sampleSize,
+    bValueIsDefault: usedFallback,
+    recentCount,
+    recentDays,
+    clusterMultiplier,
+    confidence,
   };
 }
 

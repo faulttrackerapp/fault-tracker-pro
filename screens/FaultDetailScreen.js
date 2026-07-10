@@ -137,18 +137,38 @@ export default function FaultDetailScreen({ route, isPro }) {
               <Text style={s.methodValue}>{modelData.historicalCount} (M{modelData.refMag}+, last {modelData.historicalYears} yrs)</Text>
             </View>
             <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Data confidence</Text>
+              <Text style={[s.methodValue, {
+                color: modelData.confidence === 'high' ? '#22c55e' : modelData.confidence === 'moderate' ? '#eab308' : '#f87171',
+              }]}>{modelData.confidence.toUpperCase()}</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Regional b-value</Text>
+              <Text style={s.methodValue}>
+                {modelData.bValue.toFixed(2)}{modelData.bValueIsDefault ? ' (global default)' : ` (n=${modelData.bValueSampleSize})`}
+              </Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Recent activity (last {modelData.recentDays}d)</Text>
+              <Text style={s.methodValue}>
+                {modelData.recentCount} events · {modelData.clusterMultiplier.toFixed(1)}x baseline
+              </Text>
+            </View>
+            <View style={s.methodRow}>
               <Text style={s.methodLabel}>Observed annual rate (M{modelData.refMag}+)</Text>
               <Text style={s.methodValue}>{modelData.lambdaRef.toFixed(3)}/yr</Text>
             </View>
             <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Scaled rate at {MAG_OPTIONS[magIdx]}</Text>
+              <Text style={s.methodLabel}>Adjusted rate at {MAG_OPTIONS[magIdx]}</Text>
               <Text style={s.methodValue}>{modelData.lambdaTarget.toFixed(4)}/yr</Text>
             </View>
             <Text style={s.methodNote}>
-              Estimated with the Gutenberg-Richter frequency-magnitude relationship (b=1.0) applied to
-              real USGS historical earthquake counts for this region, combined with a standard Poisson
-              probability model. This is a statistical estimate from past activity — not a prediction.
-              No scientific method can reliably forecast the timing of a specific earthquake.
+              Estimated with the Gutenberg-Richter frequency-magnitude relationship (using this
+              region's own b-value where enough historical data exists) applied to real USGS
+              earthquake data, adjusted for real recent-activity clustering, then combined with a
+              standard Poisson probability model. This is a statistical estimate from real past
+              activity — not a prediction. No scientific method can reliably forecast the timing of
+              a specific earthquake.
             </Text>
           </View>
         )}

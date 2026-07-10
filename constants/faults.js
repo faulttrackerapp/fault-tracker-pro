@@ -177,8 +177,8 @@ export const TYPE_COLORS = {
 
 export const MAG_OPTIONS = ["M4.5+", "M5.0+", "M6.0+", "M7.0+"];
 export const MAG_VALUES  = [4.5, 5.0, 6.0, 7.0];
-export const TIMEFRAMES  = ["24h", "7 days", "30 days", "1 year"];
-export const TF_DAYS     = [1, 7, 30, 365];
+export const TIMEFRAMES  = ["24h", "7 days", "30 days", "1 year", "30 years"];
+export const TF_DAYS     = [1, 7, 30, 365, 10950];
 
 // Helper: get faults for the active app variant
 import { CONFIG } from '../config/appVariant';
