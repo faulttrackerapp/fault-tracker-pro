@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FAULTS, MAG_OPTIONS, MAG_VALUES, TIMEFRAMES, TF_DAYS, TYPE_COLORS } from '../constants/faults';
-import { modelProb, fetchUSGSGlobal, getRisk, magColor, timeAgo } from '../utils/seismic';
+import { estimateFaultProbability, fetchUSGSGlobal, getRisk, magColor, timeAgo } from '../utils/seismic';
 
 export default function HomeScreen({ navigation, isPro }) {
   const [tfIdx,       setTfIdx]      = useState(0);
@@ -23,12 +23,16 @@ export default function HomeScreen({ navigation, isPro }) {
       const events = await fetchUSGSGlobal(MAG_VALUES[magIdx], TF_DAYS[tfIdx]);
       setGlobalTop(events.slice(0, 5));
       const probs = {};
-      FAULTS.forEach(f => { probs[f.id] = modelProb(f.id, 0, tfIdx, magIdx); });
+      await Promise.all(FAULTS.map(async f => {
+        probs[f.id] = (await estimateFaultProbability(f, tfIdx, magIdx)).probability;
+      }));
       setFaultProbs(probs);
     } catch (e) {
-      setError('Could not reach USGS. Showing modeled data.');
+      setError('Could not reach USGS.');
       const probs = {};
-      FAULTS.forEach(f => { probs[f.id] = modelProb(f.id, 0, tfIdx, magIdx); });
+      await Promise.all(FAULTS.map(async f => {
+        probs[f.id] = (await estimateFaultProbability(f, tfIdx, magIdx)).probability;
+      }));
       setFaultProbs(probs);
     }
     setLoading(false);
@@ -45,7 +49,7 @@ export default function HomeScreen({ navigation, isPro }) {
       <StatusBar barStyle="light-content" />
       <LinearGradient colors={['#0d1117', '#07090f']} style={s.header}>
         <Text style={s.headerTitle}>🌐 FAULT TRACKER PRO</Text>
-        <Text style={s.headerSub}>LIVE USGS · 20 FAULTS · 18-FACTOR MODEL</Text>
+        <Text style={s.headerSub}>LIVE USGS · 20 FAULTS · REAL SEISMICITY MODEL</Text>
         {isPro && <View style={s.proBadge}><Text style={s.proBadgeText}>PRO</Text></View>}
       </LinearGradient>
 

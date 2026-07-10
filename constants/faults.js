@@ -168,27 +168,6 @@ export const FAULTS = [
   },
 ];
 
-export const FACTORS = [
-  { id: "fault_strain",          label: "Fault Strain Accumulation",     weight: 0.12 },
-  { id: "ring_of_fire",          label: "Ring of Fire Stress Transfer",  weight: 0.10 },
-  { id: "lunar_cycle",           label: "Lunar Tidal Loading",           weight: 0.07 },
-  { id: "seismic_gap",           label: "Seismic Gap Duration",          weight: 0.09 },
-  { id: "foreshock",             label: "Foreshock Activity",            weight: 0.11 },
-  { id: "groundwater",           label: "Groundwater Pressure",          weight: 0.06 },
-  { id: "tectonic_rate",         label: "Tectonic Plate Velocity",       weight: 0.08 },
-  { id: "ionospheric",           label: "Ionospheric Anomalies",         weight: 0.05 },
-  { id: "radon",                 label: "Radon Gas Emissions",           weight: 0.06 },
-  { id: "atmospheric",           label: "Atmospheric Pressure Anomaly",  weight: 0.05 },
-  { id: "historical_recurrence", label: "Historical Recurrence Interval",weight: 0.08 },
-  { id: "volcanic",              label: "Volcanic Activity Coupling",    weight: 0.04 },
-  { id: "deep_tremor",           label: "Deep Episodic Tremor",          weight: 0.07 },
-  { id: "crustal_deformation",   label: "Crustal Deformation Rate",      weight: 0.06 },
-  { id: "thermal_flux",          label: "Geothermal Heat Flux",          weight: 0.04 },
-  { id: "ocean_loading",         label: "Ocean Loading Variation",       weight: 0.04 },
-  { id: "stress_shadow",         label: "Coulomb Stress Shadow",         weight: 0.05 },
-  { id: "mantle_flow",           label: "Mantle Flow Dynamics",          weight: 0.03 },
-];
-
 export const TYPE_COLORS = {
   "Strike-Slip": "#58a6ff",
   "Subduction":  "#f97316",

@@ -1,38 +1,70 @@
-import { FACTORS } from '../constants/faults';
+import { TF_DAYS, MAG_VALUES } from '../constants/faults';
 
-// ─── SEEDED RNG ───────────────────────────────────────────────────────────────
-function seedRng(seed) {
-  let s = Math.abs(seed) % 2147483647 || 1;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
+// ─── HISTORICAL RATE (real USGS data, cached per fault bounding box) ──────────
+// We only need a COUNT of qualifying past events, not the events themselves, so
+// we read `metadata.count` from the USGS response instead of downloading features.
+const rateCache = new Map();
+
+export async function fetchHistoricalRate(bbox, refMag = 4.5, lookbackYears = 20) {
+  const key = `${bbox.join(',')}_${refMag}_${lookbackYears}`;
+  if (rateCache.has(key)) return rateCache.get(key);
+
+  const end   = new Date().toISOString();
+  const start = new Date(Date.now() - lookbackYears * 365 * 86400000).toISOString();
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const url =
+    `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson` +
+    `&starttime=${start}&endtime=${end}` +
+    `&minmagnitude=${refMag}` +
+    `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
+    `&minlongitude=${minLon}&maxlongitude=${maxLon}` +
+    `&limit=1`;
+
+  const result = { count: 0, years: lookbackYears, refMag };
+  try {
+    const res  = await fetch(url);
+    const json = await res.json();
+    result.count = json.metadata?.count ?? (json.features?.length || 0);
+  } catch (e) {
+    console.log('fetchHistoricalRate error:', e);
+  }
+  rateCache.set(key, result);
+  return result;
 }
 
-// ─── PROBABILITY MODEL ────────────────────────────────────────────────────────
-export function modelProb(faultId, recentCount = 0, tfIdx = 0, magIdx = 1) {
-  const seed = faultId.split('').reduce((a, c) => a + c.charCodeAt(0) * 31, 17);
-  const rng = seedRng(seed + tfIdx * 1000 + magIdx * 100);
-  const timeBoost   = [0.04, 0.10, 0.20, 0.42][tfIdx];
-  const magPenalty  = [0.00, -0.07, -0.17, -0.30][magIdx];
-  const activityBoost = Math.min(0.20, recentCount * 0.025);
-  const base = FACTORS.reduce((sum, f) => {
-    const v = Math.min(1, Math.max(0, rng() * 0.55 + timeBoost + magPenalty + 0.08));
-    return sum + v * f.weight;
-  }, 0);
-  return Math.min(0.97, Math.max(0.02, base + activityBoost));
+// ─── GUTENBERG-RICHTER + POISSON PROBABILITY MODEL ────────────────────────────
+// Standard seismological method (used throughout probabilistic seismic hazard
+// analysis): estimate the annual rate of qualifying events at a reference
+// magnitude from real historical USGS data, scale it to the target magnitude
+// with the Gutenberg-Richter frequency-magnitude relationship
+// (log10 N = a - bM; b=1.0 is the widely-used global average absent a local
+// regression), then apply the homogeneous Poisson process formula
+// P = 1 - e^(-λt) for the probability of at least one qualifying event in the
+// selected time window. This is a statistical estimate from real data, not a
+// prediction — no scientific method can reliably forecast the timing of a
+// specific earthquake.
+export function computeProbability({ count, years, refMag, targetMag, targetYears, bValue = 1.0 }) {
+  const lambdaRef    = years > 0 ? count / years : 0;
+  const lambdaTarget = lambdaRef * Math.pow(10, -bValue * (targetMag - refMag));
+  const probability  = 1 - Math.exp(-lambdaTarget * targetYears);
+  return { probability, lambdaRef, lambdaTarget };
 }
 
-export function modelFactorScores(faultId, tfIdx = 0, magIdx = 1) {
-  const seed = faultId.split('').reduce((a, c) => a + c.charCodeAt(0) * 31, 17);
-  const rng = seedRng(seed + tfIdx * 1000 + magIdx * 100);
-  const timeBoost  = [0.04, 0.10, 0.20, 0.42][tfIdx];
-  const magPenalty = [0.00, -0.07, -0.17, -0.30][magIdx];
-  const out = {};
-  FACTORS.forEach(f => {
-    out[f.id] = Math.min(1, Math.max(0, rng() * 0.55 + timeBoost + magPenalty + 0.08));
+export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox);
+  const targetYears = TF_DAYS[tfIdx] / 365;
+  const targetMag   = MAG_VALUES[magIdx];
+  const { probability, lambdaRef, lambdaTarget } = computeProbability({
+    count, years, refMag, targetMag, targetYears,
   });
-  return out;
+  return {
+    probability,
+    lambdaRef,
+    lambdaTarget,
+    historicalCount: count,
+    historicalYears: years,
+    refMag,
+  };
 }
 
 // ─── USGS API ─────────────────────────────────────────────────────────────────

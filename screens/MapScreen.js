@@ -10,7 +10,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { getVisibleFaults, TYPE_COLORS } from '../constants/faults';
-import { modelProb, getRisk } from '../utils/seismic';
+import { estimateFaultProbability, getRisk } from '../utils/seismic';
 import { CONFIG } from '../config/appVariant';
 
 export default function MapScreen({ navigation }) {
@@ -20,9 +20,15 @@ export default function MapScreen({ navigation }) {
   const faults = getVisibleFaults();
 
   useEffect(() => {
-    const p = {};
-    faults.forEach(f => { p[f.id] = modelProb(f.id, 0, 0, 1); });
-    setProbs(p);
+    let cancelled = false;
+    (async () => {
+      const p = {};
+      await Promise.all(faults.map(async f => {
+        p[f.id] = (await estimateFaultProbability(f, 0, 1)).probability;
+      }));
+      if (!cancelled) setProbs(p);
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const fitToFaults = () => {
@@ -109,7 +115,7 @@ export default function MapScreen({ navigation }) {
             <View style={s.detailBarBg}>
               <View style={[s.detailBarFill, { width: `${p * 100}%`, backgroundColor: risk.bar }]} />
             </View>
-            <Text style={s.detailCta}>Tap for full 18-factor breakdown →</Text>
+            <Text style={s.detailCta}>Tap for full probability breakdown →</Text>
           </TouchableOpacity>
         );
       })()}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TYPE_COLORS } from '../constants/faults';
-import { modelProb, getRisk } from '../utils/seismic';
+import { estimateFaultProbability, getRisk } from '../utils/seismic';
 
 export default function RankingsScreen({ route, navigation }) {
   const { tfIdx: initTf = 0, magIdx: initMag = 1 } = route.params || {};
@@ -10,9 +10,15 @@ export default function RankingsScreen({ route, navigation }) {
   const [probs,  setProbs]  = useState({});
 
   useEffect(() => {
-    const p = {};
-    FAULTS.forEach(f => { p[f.id] = modelProb(f.id, 0, tfIdx, magIdx); });
-    setProbs(p);
+    let cancelled = false;
+    (async () => {
+      const p = {};
+      await Promise.all(FAULTS.map(async f => {
+        p[f.id] = (await estimateFaultProbability(f, tfIdx, magIdx)).probability;
+      }));
+      if (!cancelled) setProbs(p);
+    })();
+    return () => { cancelled = true; };
   }, [tfIdx, magIdx]);
 
   const sorted = [...FAULTS].sort((a, b) => (probs[b.id] || 0) - (probs[a.id] || 0));
@@ -68,7 +74,7 @@ export default function RankingsScreen({ route, navigation }) {
         })}
 
         <View style={s.footer}>
-          <Text style={s.footerText}>Tap any fault for full 18-factor breakdown + live USGS events</Text>
+          <Text style={s.footerText}>Tap any fault for full probability breakdown + live USGS events</Text>
         </View>
       </ScrollView>
     </View>

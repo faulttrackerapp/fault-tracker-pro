@@ -4,18 +4,17 @@ import {
   ActivityIndicator, StyleSheet,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { FAULTS, FACTORS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } from '../constants/faults';
-import { modelProb, modelFactorScores, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
+import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } from '../constants/faults';
+import { estimateFaultProbability, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
 
 export default function FaultDetailScreen({ route, isPro }) {
   const { faultId, tfIdx: initTf = 0, magIdx: initMag = 1 } = route.params || {};
   const [tfIdx,         setTfIdx]        = useState(initTf);
   const [magIdx,        setMagIdx]       = useState(initMag);
   const [liveEvents,    setLiveEvents]   = useState([]);
-  const [factorScores,  setFactorScores] = useState({});
+  const [modelData,     setModelData]    = useState(null);
   const [prob,          setProb]         = useState(0);
   const [loading,       setLoading]      = useState(true);
-  const [expanded,      setExpanded]     = useState(null);
 
   const fault = FAULTS.find(f => f.id === faultId);
 
@@ -24,17 +23,20 @@ export default function FaultDetailScreen({ route, isPro }) {
     const load = async () => {
       setLoading(true);
       try {
-        const events = await fetchUSGSFault(fault.bbox, Math.min(MAG_VALUES[magIdx], 2.5), TF_DAYS[tfIdx]);
+        const [events, model] = await Promise.all([
+          fetchUSGSFault(fault.bbox, Math.min(MAG_VALUES[magIdx], 2.5), TF_DAYS[tfIdx]),
+          estimateFaultProbability(fault, tfIdx, magIdx),
+        ]);
         if (!cancelled) {
           setLiveEvents(events);
-          const p = modelProb(faultId, events.length, tfIdx, magIdx);
-          setProb(p);
-          setFactorScores(modelFactorScores(faultId, tfIdx, magIdx));
+          setProb(model.probability);
+          setModelData(model);
         }
       } catch {
         if (!cancelled) {
-          setProb(modelProb(faultId, 0, tfIdx, magIdx));
-          setFactorScores(modelFactorScores(faultId, tfIdx, magIdx));
+          const model = await estimateFaultProbability(fault, tfIdx, magIdx);
+          setProb(model.probability);
+          setModelData(model);
         }
       }
       if (!cancelled) setLoading(false);
@@ -46,9 +48,6 @@ export default function FaultDetailScreen({ route, isPro }) {
   if (!fault) return <View style={s.container}><Text style={{ color: '#fff' }}>Fault not found.</Text></View>;
 
   const risk = getRisk(prob);
-  const sortedFactors = [...FACTORS].sort((a, b) =>
-    (factorScores[b.id] || 0) * b.weight - (factorScores[a.id] || 0) * a.weight
-  );
   const visibleEvents = isPro ? liveEvents : liveEvents.slice(0, 3);
 
   return (
@@ -67,7 +66,7 @@ export default function FaultDetailScreen({ route, isPro }) {
             <Text style={[s.riskLabel, { color: risk.text }]}>{risk.label} RISK</Text>
           </View>
           {liveEvents.length > 0 && (
-            <Text style={s.liveNote}>📡 Boosted by {liveEvents.length} real USGS events</Text>
+            <Text style={s.liveNote}>📡 {liveEvents.length} real USGS events in this window (below)</Text>
           )}
 
           {/* Prob bar */}
@@ -129,36 +128,33 @@ export default function FaultDetailScreen({ route, isPro }) {
           </View>
         )}
 
-        {/* 18 Factors */}
-        <Text style={s.sectionTitle}>📊 18 CONTRIBUTING FACTORS</Text>
-        {sortedFactors.map(f => {
-          const sc  = factorScores[f.id] || 0;
-          const pct = Math.round(sc * 100);
-          const bc  = pct > 65 ? '#ef4444' : pct > 40 ? '#f97316' : pct > 20 ? '#eab308' : '#22c55e';
-          const open = expanded === f.id;
-          return (
-            <TouchableOpacity key={f.id} style={s.factorCard} onPress={() => setExpanded(open ? null : f.id)}>
-              <View style={s.factorRow}>
-                <Text style={s.factorLabel}>{f.label}</Text>
-                <View style={s.factorRight}>
-                  <Text style={s.factorWt}>wt:{(f.weight * 100).toFixed(0)}%</Text>
-                  <Text style={[s.factorPct, { color: bc }]}>{pct}%</Text>
-                </View>
-              </View>
-              <View style={s.miniBarBg}>
-                <View style={[s.miniBarFill, { width: `${pct}%`, backgroundColor: bc }]} />
-              </View>
-              {open && (
-                <Text style={s.factorExpanded}>
-                  Contribution: <Text style={{ color: '#58a6ff' }}>{(sc * f.weight * 100).toFixed(2)}%</Text> of {(f.weight * 100).toFixed(0)}% max
-                </Text>
-              )}
-            </TouchableOpacity>
-          );
-        })}
+        {/* Methodology breakdown */}
+        <Text style={s.sectionTitle}>📊 HOW THIS IS CALCULATED</Text>
+        {modelData && (
+          <View style={s.methodCard}>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Historical events analyzed</Text>
+              <Text style={s.methodValue}>{modelData.historicalCount} (M{modelData.refMag}+, last {modelData.historicalYears} yrs)</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Observed annual rate (M{modelData.refMag}+)</Text>
+              <Text style={s.methodValue}>{modelData.lambdaRef.toFixed(3)}/yr</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Scaled rate at {MAG_OPTIONS[magIdx]}</Text>
+              <Text style={s.methodValue}>{modelData.lambdaTarget.toFixed(4)}/yr</Text>
+            </View>
+            <Text style={s.methodNote}>
+              Estimated with the Gutenberg-Richter frequency-magnitude relationship (b=1.0) applied to
+              real USGS historical earthquake counts for this region, combined with a standard Poisson
+              probability model. This is a statistical estimate from past activity — not a prediction.
+              No scientific method can reliably forecast the timing of a specific earthquake.
+            </Text>
+          </View>
+        )}
 
         <View style={s.footer}>
-          <Text style={s.footerText}>⚠️ Probabilities are modeled estimates for educational use only.</Text>
+          <Text style={s.footerText}>⚠️ Probabilities are statistical estimates for educational use only.</Text>
         </View>
       </ScrollView>
     </View>
@@ -196,13 +192,11 @@ const s = StyleSheet.create({
   proGate:         { marginHorizontal: 14, padding: 14, backgroundColor: '#1a1225', borderRadius: 7, borderWidth: 1, borderColor: '#7c3aed55', alignItems: 'center', marginBottom: 6 },
   proGateTitle:    { color: '#a78bfa', fontSize: 13, fontWeight: '700', fontFamily: 'monospace' },
   proGateSub:      { color: '#6e7681', fontSize: 10, fontFamily: 'monospace', marginTop: 3 },
-  factorCard:      { marginHorizontal: 14, marginBottom: 5, backgroundColor: '#0f1318', borderRadius: 6, padding: 10, borderWidth: 1, borderColor: '#1e2530' },
-  factorRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 },
-  factorLabel:     { fontSize: 11, color: '#c9d1d9', fontFamily: 'monospace', flex: 1 },
-  factorRight:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  factorWt:        { fontSize: 9, color: '#6e7681', fontFamily: 'monospace' },
-  factorPct:       { fontSize: 12, fontWeight: '700', fontFamily: 'monospace', minWidth: 34, textAlign: 'right' },
-  factorExpanded:  { fontSize: 10, color: '#6e7681', marginTop: 6, fontFamily: 'monospace' },
+  methodCard:      { marginHorizontal: 14, marginBottom: 6, backgroundColor: '#0f1318', borderRadius: 8, padding: 14, borderWidth: 1, borderColor: '#1e2530' },
+  methodRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  methodLabel:     { fontSize: 11, color: '#8b949e', fontFamily: 'monospace', flex: 1 },
+  methodValue:     { fontSize: 11, color: '#f0f6fc', fontFamily: 'monospace', fontWeight: '700' },
+  methodNote:      { fontSize: 10, color: '#6e7681', marginTop: 4, fontFamily: 'monospace', lineHeight: 15 },
   miniBarBg:       { height: 3, backgroundColor: '#07090f', borderRadius: 2, overflow: 'hidden' },
   miniBarFill:     { height: '100%', borderRadius: 2 },
   footer:          { margin: 14, padding: 10, backgroundColor: '#0f1318', borderRadius: 6 },
