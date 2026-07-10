@@ -135,14 +135,24 @@ export function computeProbability({ count, years, refMag, targetMag, targetYear
   return { probability, lambdaRef, lambdaTarget };
 }
 
+// Microseismicity is a genuine, independent activity signal at a much lower
+// magnitude threshold than the main model — small earthquakes are far more
+// numerous, so a real uptick shows up here with better statistical resolution
+// than it would at M4.5+. We take the STRONGER of the two elevation signals
+// rather than multiplying them, since they're measuring overlapping
+// phenomena and multiplying would double-count the same real activity.
+const MICRO_MAG = 2.5;
+
 export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const lookbackYears = 20;
   const recentDays    = 90;
 
   const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, 4.5, lookbackYears);
-  const [magnitudes, { count: recentCount }] = await Promise.all([
+  const [magnitudes, { count: recentCount }, microBaseline, { count: recentMicroCount }] = await Promise.all([
     fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
     fetchRecentCount(fault.bbox, refMag, recentDays),
+    fetchHistoricalRate(fault.bbox, MICRO_MAG, lookbackYears),
+    fetchRecentCount(fault.bbox, MICRO_MAG, recentDays),
   ]);
   const { bValue, sampleSize, usedFallback } = estimateBValue(magnitudes, refMag);
 
@@ -150,10 +160,16 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const expectedRecent  = lambdaRef * (recentDays / 365);
   const clusterMultiplier = Math.min(5, Math.max(1, recentCount / Math.max(expectedRecent, 0.02)));
 
+  const microLambdaRef      = microBaseline.years > 0 ? microBaseline.count / microBaseline.years : 0;
+  const expectedMicroRecent = microLambdaRef * (recentDays / 365);
+  const microMultiplier     = Math.min(3, Math.max(1, recentMicroCount / Math.max(expectedMicroRecent, 0.5)));
+
+  const combinedMultiplier = Math.max(clusterMultiplier, microMultiplier);
+
   const targetYears = TF_DAYS[tfIdx] / 365;
   const targetMag   = MAG_VALUES[magIdx];
   const { probability, lambdaTarget } = computeProbability({
-    count, years, refMag, targetMag, targetYears, bValue, clusterMultiplier,
+    count, years, refMag, targetMag, targetYears, bValue, clusterMultiplier: combinedMultiplier,
   });
 
   let confidence = 'low';
@@ -173,6 +189,10 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
     recentCount,
     recentDays,
     clusterMultiplier,
+    microMag: MICRO_MAG,
+    recentMicroCount,
+    microMultiplier,
+    combinedMultiplier,
     confidence,
   };
 }

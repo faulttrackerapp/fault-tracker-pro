@@ -155,6 +155,12 @@ export default function FaultDetailScreen({ route, isPro }) {
               </Text>
             </View>
             <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Microseismicity (M{modelData.microMag}+, last {modelData.recentDays}d)</Text>
+              <Text style={s.methodValue}>
+                {modelData.recentMicroCount} events · {modelData.microMultiplier.toFixed(1)}x baseline
+              </Text>
+            </View>
+            <View style={s.methodRow}>
               <Text style={s.methodLabel}>Observed annual rate (M{modelData.refMag}+)</Text>
               <Text style={s.methodValue}>{modelData.lambdaRef.toFixed(3)}/yr</Text>
             </View>
@@ -165,7 +171,8 @@ export default function FaultDetailScreen({ route, isPro }) {
             <Text style={s.methodNote}>
               Estimated with the Gutenberg-Richter frequency-magnitude relationship (using this
               region's own b-value where enough historical data exists) applied to real USGS
-              earthquake data, adjusted for real recent-activity clustering, then combined with a
+              earthquake data, adjusted for the stronger of two real activity signals — recent
+              M{modelData.refMag}+ clustering and microseismicity (M{modelData.microMag}+) — then combined with a
               standard Poisson probability model. This is a statistical estimate from real past
               activity — not a prediction. No scientific method can reliably forecast the timing of
               a specific earthquake.
