@@ -1,8 +1,9 @@
 import { TF_DAYS, MAG_VALUES } from '../constants/faults';
 
 // ─── HISTORICAL RATE (real USGS data, cached per fault bounding box) ──────────
-// We only need a COUNT of qualifying past events, not the events themselves, so
-// we read `metadata.count` from the USGS response instead of downloading features.
+// Uses USGS's dedicated /count endpoint, which returns just the number of
+// qualifying past events as plain text — far cheaper than downloading features,
+// and unlike the geojson query response, it actually reflects the true total.
 const rateCache = new Map();
 
 export async function fetchHistoricalRate(bbox, refMag = 4.5, lookbackYears = 20) {
@@ -13,18 +14,17 @@ export async function fetchHistoricalRate(bbox, refMag = 4.5, lookbackYears = 20
   const start = new Date(Date.now() - lookbackYears * 365 * 86400000).toISOString();
   const [minLon, minLat, maxLon, maxLat] = bbox;
   const url =
-    `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson` +
+    `https://earthquake.usgs.gov/fdsnws/event/1/count?format=text` +
     `&starttime=${start}&endtime=${end}` +
     `&minmagnitude=${refMag}` +
     `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
-    `&minlongitude=${minLon}&maxlongitude=${maxLon}` +
-    `&limit=1`;
+    `&minlongitude=${minLon}&maxlongitude=${maxLon}`;
 
   const result = { count: 0, years: lookbackYears, refMag };
   try {
     const res  = await fetch(url);
-    const json = await res.json();
-    result.count = json.metadata?.count ?? (json.features?.length || 0);
+    const text = await res.text();
+    result.count = parseInt(text, 10) || 0;
   } catch (e) {
     console.log('fetchHistoricalRate error:', e);
   }
