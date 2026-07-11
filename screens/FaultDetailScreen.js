@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } from '../constants/faults';
-import { estimateFaultProbability, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
+import { estimateFaultProbability, estimateCharacteristicProbability, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
 
 export default function FaultDetailScreen({ route, isPro }) {
   const { faultId, tfIdx: initTf = 0, magIdx: initMag = 1 } = route.params || {};
@@ -48,6 +48,8 @@ export default function FaultDetailScreen({ route, isPro }) {
   if (!fault) return <View style={s.container}><Text style={{ color: '#fff' }}>Fault not found.</Text></View>;
 
   const risk = getRisk(prob);
+  const charData = estimateCharacteristicProbability(faultId, TF_DAYS[tfIdx] / 365);
+  const charRisk = charData ? getRisk(charData.probability) : null;
   const visibleEvents = isPro ? liveEvents : liveEvents.slice(0, 3);
 
   return (
@@ -180,8 +182,39 @@ export default function FaultDetailScreen({ route, isPro }) {
           </View>
         )}
 
+        {/* Characteristic earthquake forecast (fault-specific renewal model) */}
+        {charData && (
+          <>
+            <Text style={s.sectionTitle}>🕐 CHARACTERISTIC EARTHQUAKE FORECAST</Text>
+            <View style={[s.charCard, { borderColor: charRisk.bar + '66' }]}>
+              <Text style={s.charIntro}>
+                A different, more specific question: given how long it's been since this fault's
+                last known major rupture, how likely is its <Text style={{ color: '#f0f6fc', fontWeight: '700' }}>next M{charData.magnitude}</Text> in this window?
+              </Text>
+              <Text style={[s.charProb, { color: charRisk.text }]}>{(charData.probability * 100).toFixed(1)}%</Text>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Last known major rupture</Text>
+                <Text style={s.methodValue}>{charData.lastRuptureYear} (M{charData.magnitude})</Text>
+              </View>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Elapsed vs. average recurrence</Text>
+                <Text style={s.methodValue}>{charData.elapsedYears} / {charData.recurrenceYears} yrs</Text>
+              </View>
+              <Text style={s.methodNote}>
+                Uses the Brownian Passage Time renewal model — the same standard methodology behind
+                published forecasts like UCERF's Bay Area estimates and GNS Science's Alpine Fault
+                forecast — applied here to a single characteristic segment with publicly available
+                parameters. This is a simplified, single-segment estimate, not an official hazard
+                assessment; agencies' integrated multi-segment models may differ and should be
+                treated as more authoritative for actual emergency planning.
+                {charData.note ? `\n\n${charData.note}` : ''}
+              </Text>
+            </View>
+          </>
+        )}
+
         <View style={s.footer}>
-          <Text style={s.footerText}>⚠️ Probabilities are statistical estimates for educational use only.</Text>
+          <Text style={s.footerText}>⚠️ Probabilities are statistical estimates for educational use only. This app is not a substitute for official government/USGS emergency guidance.</Text>
         </View>
       </ScrollView>
     </View>
@@ -224,6 +257,9 @@ const s = StyleSheet.create({
   methodLabel:     { fontSize: 11, color: '#8b949e', fontFamily: 'monospace', flex: 1 },
   methodValue:     { fontSize: 11, color: '#f0f6fc', fontFamily: 'monospace', fontWeight: '700' },
   methodNote:      { fontSize: 10, color: '#6e7681', marginTop: 4, fontFamily: 'monospace', lineHeight: 15 },
+  charCard:        { marginHorizontal: 14, marginBottom: 6, backgroundColor: '#0f1318', borderRadius: 8, padding: 14, borderWidth: 1 },
+  charIntro:       { fontSize: 11, color: '#8b949e', fontFamily: 'monospace', lineHeight: 16, marginBottom: 10 },
+  charProb:        { fontSize: 36, fontWeight: '800', fontFamily: 'monospace', marginBottom: 10 },
   miniBarBg:       { height: 3, backgroundColor: '#07090f', borderRadius: 2, overflow: 'hidden' },
   miniBarFill:     { height: '100%', borderRadius: 2 },
   footer:          { margin: 14, padding: 10, backgroundColor: '#0f1318', borderRadius: 6 },

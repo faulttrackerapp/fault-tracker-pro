@@ -1,4 +1,49 @@
-import { TF_DAYS, MAG_VALUES } from '../constants/faults';
+import { TF_DAYS, MAG_VALUES, CHARACTERISTIC_DATA } from '../constants/faults';
+
+// ─── CHARACTERISTIC EARTHQUAKE (BROWNIAN PASSAGE TIME RENEWAL MODEL) ──────────
+// Answers a different, more specific question than the areal Gutenberg-Richter
+// model above: given how long it's been since THIS fault's last big rupture,
+// and how regularly it tends to repeat, what's the probability of its next
+// characteristic event in the selected window? This is the standard
+// time-dependent renewal model used in real seismic hazard studies (e.g.
+// WGCEP/UCERF's Bay Area forecasts, GNS Science's Alpine Fault forecasts) —
+// not an invented formula. Aperiodicity (α) uses the standard default of 0.5
+// used throughout that literature absent an independently measured value.
+function stdNormalCDF(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const poly = ((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592;
+  const y = 1 - poly * t * Math.exp(-x * x);
+  const erf = x >= 0 ? y : -y;
+  return 0.5 * (1 + erf);
+}
+
+function bptCDF(t, mu, alpha) {
+  if (t <= 0) return 0;
+  const s     = Math.sqrt(mu / (alpha * alpha * t));
+  const term1 = stdNormalCDF(s * (t / mu - 1));
+  const term2 = Math.exp(2 / (alpha * alpha)) * stdNormalCDF(-s * (t / mu + 1));
+  return Math.min(1, term1 + term2);
+}
+
+export function estimateCharacteristicProbability(faultId, targetYears, alpha = 0.5) {
+  const data = CHARACTERISTIC_DATA[faultId];
+  if (!data) return null;
+
+  const elapsed = new Date().getFullYear() - data.lastRuptureYear;
+  const mu      = data.recurrenceYears;
+  const cdfNow  = bptCDF(elapsed, mu, alpha);
+  const cdfThen = bptCDF(elapsed + targetYears, mu, alpha);
+  const probability = cdfNow >= 1 ? 1 : (cdfThen - cdfNow) / (1 - cdfNow);
+
+  return {
+    probability: Math.max(0, Math.min(1, probability)),
+    elapsedYears: elapsed,
+    recurrenceYears: mu,
+    magnitude: data.magnitude,
+    lastRuptureYear: data.lastRuptureYear,
+    note: data.note || null,
+  };
+}
 
 // ─── HISTORICAL RATE (real USGS data, cached per fault bounding box) ──────────
 // Uses USGS's dedicated /count endpoint, which returns just the number of

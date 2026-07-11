@@ -168,6 +168,64 @@ export const FAULTS = [
   },
 ];
 
+// ─── CHARACTERISTIC EARTHQUAKE DATA (real, published paleoseismic estimates) ──
+// Powers the fault-specific renewal-model forecast in utils/seismic.js, which
+// answers a different, more specific question than the areal Gutenberg-Richter
+// model: "given how long it's been since THIS fault's last big rupture, and
+// how regularly it tends to repeat, what's the probability of its next
+// characteristic event?" Only included for faults with well-established
+// public paleoseismic/historical records — deliberately NOT included for
+// faults where a specific last-rupture-year + recurrence-interval pair isn't
+// confidently supported by public literature (e.g. Puente Hills, San Jacinto,
+// Tokyo Bay, Hikurangi, Dead Sea, Himalayan Front, Sumatran Fault, Philippine
+// Fault, Denali, Peru-Chile Trench — these keep the areal model only).
+// Values are approximate figures from widely-published seismological
+// literature (USGS, UCERF/WGCEP, GNS Science, regional paleoseismic studies)
+// — NOT a live authoritative feed, and NOT a substitute for official agency
+// hazard assessments, which often integrate multiple fault segments and
+// additional data this single-segment model doesn't have.
+export const CHARACTERISTIC_DATA = {
+  san_andreas: {
+    lastRuptureYear: 1857, magnitude: 7.9, recurrenceYears: 150,
+    note: 'Southern segment (1857 Fort Tejon rupture) — other segments (e.g. 1906 north) differ.',
+  },
+  hayward: {
+    lastRuptureYear: 1868, magnitude: 6.8, recurrenceYears: 140,
+  },
+  cascadia: {
+    lastRuptureYear: 1700, magnitude: 9.0, recurrenceYears: 500,
+    note: 'Full-margin rupture, precisely dated via Japanese tsunami records and coastal subsidence.',
+  },
+  north_anatolian: {
+    lastRuptureYear: 1766, magnitude: 7.4, recurrenceYears: 250,
+    note: 'Istanbul/Marmara Sea segment — the well-documented unruptured gap west of the 1999 İzmit rupture.',
+  },
+  nankai_trough: {
+    lastRuptureYear: 1946, magnitude: 8.0, recurrenceYears: 120,
+    note: "Japan's official government forecast for this fault (~70-80%/30yr) uses a more detailed multi-segment model than this app's single-segment estimate — treat the official JMA/HERP figure as more authoritative.",
+  },
+  alpine_fault: {
+    lastRuptureYear: 1717, magnitude: 8.0, recurrenceYears: 300,
+    note: 'One of the best paleoseismically-dated faults in the world (GNS Science, NZ).',
+  },
+  wasatch: {
+    lastRuptureYear: 700, magnitude: 7.0, recurrenceYears: 1300,
+    note: 'Salt Lake City segment only; approximate paleoseismic date. The real Wasatch system has several parallel segments — official Utah assessments combine all of them and will differ from this single-segment estimate.',
+  },
+  new_madrid: {
+    lastRuptureYear: 1812, magnitude: 7.7, recurrenceYears: 500,
+    note: '1811-1812 sequence; recurrence estimate per USGS paleoseismology.',
+  },
+  east_anatolian: {
+    lastRuptureYear: 2023, magnitude: 7.8, recurrenceYears: 300,
+    note: 'Kahramanmaraş sequence — very recent and well-documented, but the recurrence interval for this fault is less precisely established than North Anatolian.',
+  },
+  sunda_trench: {
+    lastRuptureYear: 2004, magnitude: 9.1, recurrenceYears: 200,
+    note: 'Northern segment (2004 Sumatra-Andaman rupture) — the separate Mentawai segment further south is a well-known unruptured gap since ~1797 and behaves very differently.',
+  },
+};
+
 export const TYPE_COLORS = {
   "Strike-Slip": "#58a6ff",
   "Subduction":  "#f97316",
