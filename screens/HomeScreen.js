@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FAULTS, MAG_OPTIONS, MAG_VALUES, TIMEFRAMES, TF_DAYS, TYPE_COLORS } from '../constants/faults';
-import { estimateFaultProbability, fetchUSGSGlobal, getRisk, magColor, timeAgo } from '../utils/seismic';
+import { estimateFaultProbabilityQuick, fetchUSGSGlobal, getRisk, magColor, timeAgo } from '../utils/seismic';
 
 export default function HomeScreen({ navigation, isPro }) {
   const [tfIdx,       setTfIdx]      = useState(0);
@@ -24,14 +24,14 @@ export default function HomeScreen({ navigation, isPro }) {
       setGlobalTop(events.slice(0, 5));
       const probs = {};
       await Promise.all(FAULTS.map(async f => {
-        probs[f.id] = (await estimateFaultProbability(f, tfIdx, magIdx)).probability;
+        probs[f.id] = (await estimateFaultProbabilityQuick(f, tfIdx, magIdx)).probability;
       }));
       setFaultProbs(probs);
     } catch (e) {
       setError('Could not reach USGS.');
       const probs = {};
       await Promise.all(FAULTS.map(async f => {
-        probs[f.id] = (await estimateFaultProbability(f, tfIdx, magIdx)).probability;
+        probs[f.id] = (await estimateFaultProbabilityQuick(f, tfIdx, magIdx)).probability;
       }));
       setFaultProbs(probs);
     }
@@ -64,7 +64,7 @@ export default function HomeScreen({ navigation, isPro }) {
             <Text style={s.controlLabel}>TIMEFRAME</Text>
           </View>
           <View style={s.pillRow}>
-            {TIMEFRAMES.map((t, i) => (
+            {TIMEFRAMES.slice(0, 2).map((t, i) => (
               <TouchableOpacity key={t} style={[s.pill, tfIdx === i && s.pillActive]} onPress={() => setTfIdx(i)}>
                 <Text style={[s.pillText, tfIdx === i && s.pillTextActive]}>{t}</Text>
               </TouchableOpacity>

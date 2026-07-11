@@ -10,7 +10,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { getVisibleFaults, TYPE_COLORS } from '../constants/faults';
-import { estimateFaultProbability, getRisk } from '../utils/seismic';
+import { estimateFaultProbabilityQuick, getRisk } from '../utils/seismic';
 import { CONFIG } from '../config/appVariant';
 
 export default function MapScreen({ navigation }) {
@@ -24,7 +24,7 @@ export default function MapScreen({ navigation }) {
     (async () => {
       const p = {};
       await Promise.all(faults.map(async f => {
-        p[f.id] = (await estimateFaultProbability(f, 0, 3)).probability;
+        p[f.id] = (await estimateFaultProbabilityQuick(f, 0, 3)).probability;
       }));
       if (!cancelled) setProbs(p);
     })();

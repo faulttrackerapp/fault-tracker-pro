@@ -1,5 +1,19 @@
 import { TF_DAYS, MAG_VALUES, CHARACTERISTIC_DATA } from '../constants/faults';
 
+// ─── FETCH WITH TIMEOUT ────────────────────────────────────────────────────────
+// Plain fetch() can hang indefinitely on a slow/dead connection. Every USGS
+// call below is wrapped so a stalled request fails fast instead of leaving
+// the whole screen stuck on a spinner for a minute or more.
+async function fetchWithTimeout(url, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ─── CHARACTERISTIC EARTHQUAKE (BROWNIAN PASSAGE TIME RENEWAL MODEL) ──────────
 // Answers a different, more specific question than the areal Gutenberg-Richter
 // model above: given how long it's been since THIS fault's last big rupture,
@@ -67,7 +81,7 @@ export async function fetchHistoricalRate(bbox, refMag = 4.5, lookbackYears = 20
 
   const result = { count: 0, years: lookbackYears, refMag };
   try {
-    const res  = await fetch(url);
+    const res  = await fetchWithTimeout(url);
     const text = await res.text();
     result.count = parseInt(text, 10) || 0;
   } catch (e) {
@@ -99,7 +113,7 @@ export async function fetchMagnitudes(bbox, refMag, lookbackYears, expectedCount
 
   let magnitudes = [];
   try {
-    const res  = await fetch(url);
+    const res  = await fetchWithTimeout(url);
     const json = await res.json();
     magnitudes = (json.features || [])
       .map(f => f.properties?.mag)
@@ -151,7 +165,7 @@ export async function fetchRecentCount(bbox, refMag, recentDays = 90) {
 
   const result = { count: 0, days: recentDays };
   try {
-    const res  = await fetch(url);
+    const res  = await fetchWithTimeout(url);
     const text = await res.text();
     result.count = parseInt(text, 10) || 0;
   } catch (e) {
@@ -187,6 +201,23 @@ export function computeProbability({ count, years, refMag, targetMag, targetYear
 // rather than multiplying them, since they're measuring overlapping
 // phenomena and multiplying would double-count the same real activity.
 const MICRO_MAG = 2.5;
+
+// ─── QUICK ESTIMATE (single API call — for list/ranking screens) ──────────────
+// The full estimate below makes 5 USGS calls per fault (baseline rate,
+// magnitude catalog for b-value, recent-activity count, microseismicity
+// baseline, microseismicity recent count). That's fine for FaultDetailScreen,
+// which only ever looks at one fault at a time, but list screens (Home,
+// Rankings, Map) need this for all 20 faults simultaneously — 100 concurrent
+// requests to a public API reliably causes timeouts. This uses only the
+// baseline historical rate (1 call/fault) with the standard b=1.0 default and
+// no clustering adjustment, which is accurate enough for sorting/ranking.
+export async function estimateFaultProbabilityQuick(fault, tfIdx = 0, magIdx = 1) {
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, 4.5, 20);
+  const targetYears = TF_DAYS[tfIdx] / 365;
+  const targetMag   = MAG_VALUES[magIdx];
+  const { probability } = computeProbability({ count, years, refMag, targetMag, targetYears });
+  return { probability, historicalCount: count };
+}
 
 export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const lookbackYears = 20;
@@ -254,7 +285,7 @@ export async function fetchUSGSFault(bbox, minMag, days) {
     `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
     `&minlongitude=${minLon}&maxlongitude=${maxLon}` +
     `&orderby=time&limit=50`;
-  const res  = await fetch(url);
+  const res  = await fetchWithTimeout(url);
   const json = await res.json();
   return json.features || [];
 }
@@ -267,7 +298,7 @@ export async function fetchUSGSGlobal(minMag, days) {
     `&starttime=${start}&endtime=${end}` +
     `&minmagnitude=${minMag}` +
     `&orderby=magnitude&limit=20`;
-  const res  = await fetch(url);
+  const res  = await fetchWithTimeout(url);
   const json = await res.json();
   return json.features || [];
 }
@@ -281,7 +312,7 @@ export async function fetchNearbyEvents(lat, lon, radiusKm, minMag, days) {
     `&minmagnitude=${minMag}` +
     `&latitude=${lat}&longitude=${lon}&maxradiuskm=${radiusKm}` +
     `&orderby=time&limit=30`;
-  const res  = await fetch(url);
+  const res  = await fetchWithTimeout(url);
   const json = await res.json();
   return json.features || [];
 }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TYPE_COLORS } from '../constants/faults';
-import { estimateFaultProbability, getRisk } from '../utils/seismic';
+import { estimateFaultProbabilityQuick, getRisk } from '../utils/seismic';
 
 export default function RankingsScreen({ route, navigation }) {
   const { tfIdx: initTf = 0, magIdx: initMag = 3 } = route.params || {};
@@ -14,7 +14,7 @@ export default function RankingsScreen({ route, navigation }) {
     (async () => {
       const p = {};
       await Promise.all(FAULTS.map(async f => {
-        p[f.id] = (await estimateFaultProbability(f, tfIdx, magIdx)).probability;
+        p[f.id] = (await estimateFaultProbabilityQuick(f, tfIdx, magIdx)).probability;
       }));
       if (!cancelled) setProbs(p);
     })();
@@ -29,7 +29,7 @@ export default function RankingsScreen({ route, navigation }) {
       <ScrollView>
         {/* Filters */}
         <View style={s.controlRow}>
-          {TIMEFRAMES.map((t, i) => (
+          {TIMEFRAMES.slice(0, 2).map((t, i) => (
             <TouchableOpacity key={t} style={[s.pill, tfIdx === i && s.pillActive]} onPress={() => setTfIdx(i)}>
               <Text style={[s.pillText, tfIdx === i && s.pillTextActive]}>{t}</Text>
             </TouchableOpacity>
