@@ -70,6 +70,12 @@ export default function FaultDetailScreen({ route, isPro }) {
           {liveEvents.length > 0 && (
             <Text style={s.liveNote}>📡 {liveEvents.length} real USGS events in this window (below)</Text>
           )}
+          {!loading && prob >= 0.995 && (
+            <Text style={s.saturationNote}>
+              Near-certain at this setting — {MAG_OPTIONS[magIdx]} events are common here over {TIMEFRAMES[tfIdx]}.
+              Try a higher magnitude or shorter timeframe for a more specific estimate.
+            </Text>
+          )}
 
           {/* Prob bar */}
           <View style={s.probBarBg}>
@@ -229,6 +235,7 @@ const s = StyleSheet.create({
   riskBadge:       { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 3, marginTop: 8 },
   riskLabel:       { fontSize: 11, fontWeight: '700', letterSpacing: 1.4, fontFamily: 'monospace' },
   liveNote:        { fontSize: 10, color: '#58a6ff', marginTop: 8, fontFamily: 'monospace' },
+  saturationNote:  { fontSize: 10, color: '#8b949e', marginTop: 8, fontFamily: 'monospace', lineHeight: 15 },
   probBarBg:       { height: 5, backgroundColor: '#07090f', borderRadius: 3, overflow: 'hidden', marginTop: 14 },
   probBarFill:     { height: '100%', borderRadius: 3 },
   faultMeta:       { marginTop: 14 },
