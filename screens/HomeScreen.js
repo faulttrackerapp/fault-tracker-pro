@@ -59,7 +59,10 @@ export default function HomeScreen({ navigation, isPro }) {
       >
         {/* Controls */}
         <View style={s.controlGroup}>
-          <Text style={s.controlLabel}>TIMEFRAME</Text>
+          <View style={s.labelRow}>
+            <View style={s.labelAccent} />
+            <Text style={s.controlLabel}>TIMEFRAME</Text>
+          </View>
           <View style={s.pillRow}>
             {TIMEFRAMES.map((t, i) => (
               <TouchableOpacity key={t} style={[s.pill, tfIdx === i && s.pillActive]} onPress={() => setTfIdx(i)}>
@@ -70,7 +73,10 @@ export default function HomeScreen({ navigation, isPro }) {
         </View>
 
         <View style={s.controlGroup}>
-          <Text style={s.controlLabel}>MIN MAGNITUDE</Text>
+          <View style={s.labelRow}>
+            <View style={s.labelAccent} />
+            <Text style={s.controlLabel}>MIN MAGNITUDE</Text>
+          </View>
           <View style={s.pillRow}>
             {MAG_OPTIONS.map((m, i) => (
               <TouchableOpacity key={m} style={[s.pill, magIdx === i && s.pillActive]} onPress={() => setMagIdx(i)}>
@@ -83,7 +89,10 @@ export default function HomeScreen({ navigation, isPro }) {
         {error && <View style={s.errorBanner}><Text style={s.errorText}>⚠️ {error}</Text></View>}
 
         {/* Top 5 Live Events */}
-        <Text style={s.sectionTitle}>⚡ TOP 5 GLOBAL EVENTS · LIVE USGS</Text>
+        <View style={[s.labelRow, s.sectionLabelRow]}>
+          <View style={[s.labelAccent, { backgroundColor: '#ef4444' }]} />
+          <Text style={s.sectionTitle}>⚡ TOP 5 GLOBAL EVENTS · LIVE USGS</Text>
+        </View>
         {loading ? (
           <ActivityIndicator color="#58a6ff" style={{ marginVertical: 20 }} />
         ) : globalTop.length === 0 ? (
@@ -111,7 +120,10 @@ export default function HomeScreen({ navigation, isPro }) {
         })}
 
         {/* Top 5 Highest Risk Faults */}
-        <Text style={[s.sectionTitle, { marginTop: 20 }]}>🏆 TOP 5 HIGHEST RISK FAULTS</Text>
+        <View style={[s.labelRow, s.sectionLabelRow, { marginTop: 20 }]}>
+          <View style={[s.labelAccent, { backgroundColor: '#f59e0b' }]} />
+          <Text style={s.sectionTitle}>🏆 TOP 5 HIGHEST RISK FAULTS</Text>
+        </View>
         {top5.map((f, i) => {
           const p = faultProbs[f.id] || 0;
           const r = getRisk(p);
@@ -165,7 +177,10 @@ const s = StyleSheet.create({
   proBadgeText:    { color: '#e9d5ff', fontSize: 10, fontWeight: '700', fontFamily: 'monospace' },
   scroll:          { flex: 1 },
   controlGroup:    { paddingHorizontal: 16, marginTop: 14 },
-  controlLabel:    { fontSize: 10, color: '#6e7681', letterSpacing: 1.2, marginBottom: 5, fontFamily: 'monospace' },
+  labelRow:        { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  sectionLabelRow: { marginHorizontal: 16, marginTop: 18, marginBottom: 8 },
+  labelAccent:     { width: 4, height: 14, borderRadius: 2, backgroundColor: '#58a6ff' },
+  controlLabel:    { fontSize: 12, color: '#f0f6fc', fontWeight: '800', letterSpacing: 1.4, fontFamily: 'monospace' },
   pillRow:         { flexDirection: 'row', gap: 6 },
   pill:            { flex: 1, paddingVertical: 7, alignItems: 'center', borderRadius: 5, borderWidth: 1, borderColor: '#30363d' },
   pillActive:      { backgroundColor: '#1f2937', borderColor: '#58a6ff' },
@@ -173,7 +188,7 @@ const s = StyleSheet.create({
   pillTextActive:  { color: '#58a6ff' },
   errorBanner:     { margin: 16, padding: 10, backgroundColor: '#1a1000', borderRadius: 6, borderWidth: 1, borderColor: '#f97316' },
   errorText:       { fontSize: 11, color: '#fb923c', fontFamily: 'monospace' },
-  sectionTitle:    { fontSize: 11, color: '#6e7681', letterSpacing: 1.2, marginHorizontal: 16, marginTop: 18, marginBottom: 8, fontFamily: 'monospace' },
+  sectionTitle:    { fontSize: 12, color: '#f0f6fc', fontWeight: '800', letterSpacing: 1.4, fontFamily: 'monospace' },
   eventCard:       { marginHorizontal: 16, marginBottom: 7, backgroundColor: '#0f1318', borderRadius: 8, padding: 12, borderLeftWidth: 3, borderColor: '#21262d' },
   eventRow:        { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   medal:           { fontSize: 16 },
