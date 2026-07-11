@@ -70,9 +70,10 @@ export default function FaultDetailScreen({ route, isPro }) {
           {liveEvents.length > 0 && (
             <Text style={s.liveNote}>📡 {liveEvents.length} real USGS events in this window (below)</Text>
           )}
-          {!loading && prob >= 0.995 && (
+          {!loading && prob >= 0.995 && modelData && (
             <Text style={s.saturationNote}>
-              Near-certain at this setting — {MAG_OPTIONS[magIdx]} events are common here over {TIMEFRAMES[tfIdx]}.
+              Near-certain at this setting — {MAG_OPTIONS[magIdx]} events are common here over {TIMEFRAMES[tfIdx]}
+              (≈{modelData.expectedEvents >= 10 ? Math.round(modelData.expectedEvents) : modelData.expectedEvents.toFixed(1)} expected in this window).
               Try a higher magnitude or shorter timeframe for a more specific estimate.
             </Text>
           )}
@@ -175,6 +176,10 @@ export default function FaultDetailScreen({ route, isPro }) {
             <View style={s.methodRow}>
               <Text style={s.methodLabel}>Adjusted rate at {MAG_OPTIONS[magIdx]}</Text>
               <Text style={s.methodValue}>{modelData.lambdaTarget.toFixed(4)}/yr</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Expected events in this window</Text>
+              <Text style={s.methodValue}>≈{modelData.expectedEvents >= 10 ? Math.round(modelData.expectedEvents) : modelData.expectedEvents.toFixed(2)}</Text>
             </View>
             <Text style={s.methodNote}>
               Estimated with the Gutenberg-Richter frequency-magnitude relationship (using this

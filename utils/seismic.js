@@ -202,6 +202,19 @@ export function computeProbability({ count, years, refMag, targetMag, targetYear
 // phenomena and multiplying would double-count the same real activity.
 const MICRO_MAG = 2.5;
 
+// Anchoring the rate measurement: always fetching at a fixed M4.5+ and
+// extrapolating down to lower target magnitudes via the G-R slope means a
+// 2-magnitude-unit extrapolation for M2.5+ — that compounds any error in the
+// b-value estimate. Instead we anchor at whichever is LOWER: the target
+// magnitude itself (when ≤4.5, giving a direct, zero-extrapolation
+// measurement) or 4.5 (when the target is higher, where 20 years of data
+// rarely contains enough events to measure a big-magnitude rate directly, so
+// G-R extrapolation upward from a well-populated reference is the standard,
+// necessary approach).
+function pickRefMag(targetMag) {
+  return Math.min(targetMag, 4.5);
+}
+
 // ─── QUICK ESTIMATE (single API call — for list/ranking screens) ──────────────
 // The full estimate below makes 5 USGS calls per fault (baseline rate,
 // magnitude catalog for b-value, recent-activity count, microseismicity
@@ -212,9 +225,10 @@ const MICRO_MAG = 2.5;
 // baseline historical rate (1 call/fault) with the standard b=1.0 default and
 // no clustering adjustment, which is accurate enough for sorting/ranking.
 export async function estimateFaultProbabilityQuick(fault, tfIdx = 0, magIdx = 1) {
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, 4.5, 20);
+  const targetMag = MAG_VALUES[magIdx];
+  const refMagUsed = pickRefMag(targetMag);
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, refMagUsed, 20);
   const targetYears = TF_DAYS[tfIdx] / 365;
-  const targetMag   = MAG_VALUES[magIdx];
   const { probability } = computeProbability({ count, years, refMag, targetMag, targetYears });
   return { probability, historicalCount: count };
 }
@@ -222,8 +236,10 @@ export async function estimateFaultProbabilityQuick(fault, tfIdx = 0, magIdx = 1
 export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const lookbackYears = 20;
   const recentDays    = 90;
+  const targetMag     = MAG_VALUES[magIdx];
+  const refMagUsed    = pickRefMag(targetMag);
 
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, 4.5, lookbackYears);
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, refMagUsed, lookbackYears);
   const [magnitudes, { count: recentCount }, microBaseline, { count: recentMicroCount }] = await Promise.all([
     fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
     fetchRecentCount(fault.bbox, refMag, recentDays),
@@ -243,7 +259,6 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const combinedMultiplier = Math.max(clusterMultiplier, microMultiplier);
 
   const targetYears = TF_DAYS[tfIdx] / 365;
-  const targetMag   = MAG_VALUES[magIdx];
   const { probability, lambdaTarget } = computeProbability({
     count, years, refMag, targetMag, targetYears, bValue, clusterMultiplier: combinedMultiplier,
   });
@@ -252,10 +267,17 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   if (count >= 100) confidence = 'high';
   else if (count >= 20) confidence = 'moderate';
 
+  // When λt is large, P(≥1 event) saturates near 100% regardless of whether
+  // λt is 5 or 500 — the probability alone can't distinguish those. Expected
+  // event count (E[N] = λt, a real, standard Poisson statistic) stays
+  // meaningful and differentiates faults even once probability saturates.
+  const expectedEvents = lambdaTarget * targetYears;
+
   return {
     probability,
     lambdaRef,
     lambdaTarget,
+    expectedEvents,
     historicalCount: count,
     historicalYears: years,
     refMag,
