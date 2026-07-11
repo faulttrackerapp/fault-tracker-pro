@@ -9,7 +9,7 @@ import { estimateFaultProbability, fetchUSGSGlobal, getRisk, magColor, timeAgo }
 
 export default function HomeScreen({ navigation, isPro }) {
   const [tfIdx,       setTfIdx]      = useState(0);
-  const [magIdx,      setMagIdx]     = useState(1);
+  const [magIdx,      setMagIdx]     = useState(3);
   const [globalTop,   setGlobalTop]  = useState([]);
   const [faultProbs,  setFaultProbs] = useState({});
   const [loading,     setLoading]    = useState(true);

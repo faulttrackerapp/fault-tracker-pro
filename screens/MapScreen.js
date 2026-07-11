@@ -24,7 +24,7 @@ export default function MapScreen({ navigation }) {
     (async () => {
       const p = {};
       await Promise.all(faults.map(async f => {
-        p[f.id] = (await estimateFaultProbability(f, 0, 1)).probability;
+        p[f.id] = (await estimateFaultProbability(f, 0, 3)).probability;
       }));
       if (!cancelled) setProbs(p);
     })();
@@ -100,7 +100,7 @@ export default function MapScreen({ navigation }) {
         return (
           <TouchableOpacity
             style={[s.detailCard, { borderColor: risk.bar + '66' }]}
-            onPress={() => navigation.navigate('FaultDetail', { faultId: f.id, tfIdx: 0, magIdx: 1 })}
+            onPress={() => navigation.navigate('FaultDetail', { faultId: f.id, tfIdx: 0, magIdx: 3 })}
           >
             <View style={s.detailRow}>
               <View style={{ flex: 1 }}>

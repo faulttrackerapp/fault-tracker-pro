@@ -4,7 +4,7 @@ import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TYPE_COLORS } from '../constants/fault
 import { estimateFaultProbability, getRisk } from '../utils/seismic';
 
 export default function RankingsScreen({ route, navigation }) {
-  const { tfIdx: initTf = 0, magIdx: initMag = 1 } = route.params || {};
+  const { tfIdx: initTf = 0, magIdx: initMag = 3 } = route.params || {};
   const [tfIdx,  setTfIdx]  = useState(initTf);
   const [magIdx, setMagIdx] = useState(initMag);
   const [probs,  setProbs]  = useState({});

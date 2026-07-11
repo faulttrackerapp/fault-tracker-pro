@@ -8,7 +8,7 @@ import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } fro
 import { estimateFaultProbability, estimateCharacteristicProbability, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
 
 export default function FaultDetailScreen({ route, isPro }) {
-  const { faultId, tfIdx: initTf = 0, magIdx: initMag = 1 } = route.params || {};
+  const { faultId, tfIdx: initTf = 0, magIdx: initMag = 3 } = route.params || {};
   const [tfIdx,         setTfIdx]        = useState(initTf);
   const [magIdx,        setMagIdx]       = useState(initMag);
   const [liveEvents,    setLiveEvents]   = useState([]);

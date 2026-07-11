@@ -9,7 +9,7 @@ import { registerForPushNotifications, startAlertPolling } from '../utils/notifi
 
 export default function AlertsScreen({ isPro, onUpgrade }) {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
-  const [minMagIdx,     setMinMagIdx]     = useState(1);
+  const [minMagIdx,     setMinMagIdx]     = useState(3);
   const [radiusKm,      setRadiusKm]      = useState(200);
   const [location,      setLocation]      = useState(null);
   const [nearbyEvents,  setNearbyEvents]  = useState([]);
