@@ -64,7 +64,7 @@ export default function HomeScreen({ navigation, isPro }) {
             <Text style={s.controlLabel}>TIMEFRAME</Text>
           </View>
           <View style={s.pillRow}>
-            {TIMEFRAMES.slice(0, 2).map((t, i) => (
+            {TIMEFRAMES.slice(0, -1).map((t, i) => (
               <TouchableOpacity key={t} style={[s.pill, tfIdx === i && s.pillActive]} onPress={() => setTfIdx(i)}>
                 <Text style={[s.pillText, tfIdx === i && s.pillTextActive]}>{t}</Text>
               </TouchableOpacity>

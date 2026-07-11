@@ -29,7 +29,7 @@ export default function RankingsScreen({ route, navigation }) {
       <ScrollView>
         {/* Filters */}
         <View style={s.controlRow}>
-          {TIMEFRAMES.slice(0, 2).map((t, i) => (
+          {TIMEFRAMES.slice(0, -1).map((t, i) => (
             <TouchableOpacity key={t} style={[s.pill, tfIdx === i && s.pillActive]} onPress={() => setTfIdx(i)}>
               <Text style={[s.pillText, tfIdx === i && s.pillTextActive]}>{t}</Text>
             </TouchableOpacity>
