@@ -202,18 +202,20 @@ export function computeProbability({ count, years, refMag, targetMag, targetYear
 // phenomena and multiplying would double-count the same real activity.
 const MICRO_MAG = 2.5;
 
-// Anchoring the rate measurement: always fetching at a fixed M4.5+ and
-// extrapolating down to lower target magnitudes via the G-R slope means a
-// 2-magnitude-unit extrapolation for M2.5+ — that compounds any error in the
-// b-value estimate. Instead we anchor at whichever is LOWER: the target
-// magnitude itself (when ≤4.5, giving a direct, zero-extrapolation
-// measurement) or 4.5 (when the target is higher, where 20 years of data
-// rarely contains enough events to measure a big-magnitude rate directly, so
-// G-R extrapolation upward from a well-populated reference is the standard,
-// necessary approach).
-function pickRefMag(targetMag) {
-  return Math.min(targetMag, 4.5);
-}
+// Anchor magnitude for the rate measurement. We tried anchoring at
+// min(targetMag, 4.5) — i.e. directly measuring low magnitude thresholds
+// instead of extrapolating — but that broke cross-magnitude consistency:
+// magnitude-of-completeness varies by region (well-instrumented regions like
+// California reliably detect M2.5+; sparser networks in places like the
+// Himalaya miss many smaller events), so "direct" low-magnitude counts were
+// really measuring regional instrumentation density as much as real
+// seismicity. M4.5+ is reliably detected almost everywhere on Earth by
+// global networks, making it a consistent anchor across all 20 faults. We
+// extrapolate to every other magnitude — both up AND down — using each
+// fault's own fitted b-value (real, from Aki MLE on that fault's actual
+// magnitude catalog) so the decay curve stays internally consistent per
+// fault while still reflecting real regional differences via b-value.
+const ANCHOR_MAG = 4.5;
 
 // ─── QUICK ESTIMATE (single API call — for list/ranking screens) ──────────────
 // The full estimate below makes 5 USGS calls per fault (baseline rate,
@@ -226,8 +228,7 @@ function pickRefMag(targetMag) {
 // no clustering adjustment, which is accurate enough for sorting/ranking.
 export async function estimateFaultProbabilityQuick(fault, tfIdx = 0, magIdx = 1) {
   const targetMag = MAG_VALUES[magIdx];
-  const refMagUsed = pickRefMag(targetMag);
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, refMagUsed, 20);
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, ANCHOR_MAG, 20);
   const targetYears = TF_DAYS[tfIdx] / 365;
   const { probability } = computeProbability({ count, years, refMag, targetMag, targetYears });
   return { probability, historicalCount: count };
@@ -237,9 +238,8 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const lookbackYears = 20;
   const recentDays    = 90;
   const targetMag     = MAG_VALUES[magIdx];
-  const refMagUsed    = pickRefMag(targetMag);
 
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, refMagUsed, lookbackYears);
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, ANCHOR_MAG, lookbackYears);
   const [magnitudes, { count: recentCount }, microBaseline, { count: recentMicroCount }] = await Promise.all([
     fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
     fetchRecentCount(fault.bbox, refMag, recentDays),
