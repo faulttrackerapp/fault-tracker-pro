@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
+  View, Text, Image, ScrollView, TouchableOpacity, ActivityIndicator,
   StyleSheet, RefreshControl, StatusBar,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -57,8 +57,13 @@ export default function HomeScreen({ navigation, isPro }) {
     <View style={s.container}>
       <StatusBar barStyle="light-content" />
       <LinearGradient colors={['#0d1117', '#07090f']} style={s.header}>
-        <Text style={s.headerTitle}>🌐 FAULT TRACKER PRO</Text>
-        <Text style={s.headerSub}>LIVE USGS · 20 FAULTS · REAL SEISMICITY MODEL</Text>
+        <View style={s.headerRow}>
+          <Image source={require('../assets/logo.png')} style={s.headerLogo} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.headerTitle}>FAULT TRACKER PRO</Text>
+            <Text style={s.headerSub}>LIVE USGS · 20 FAULTS · REAL SEISMICITY MODEL</Text>
+          </View>
+        </View>
         {isPro && <View style={s.proBadge}><Text style={s.proBadgeText}>PRO</Text></View>}
       </LinearGradient>
 
@@ -187,6 +192,8 @@ export default function HomeScreen({ navigation, isPro }) {
 const s = StyleSheet.create({
   container:       { flex: 1, backgroundColor: '#07090f' },
   header:          { paddingTop: 56, paddingBottom: 14, paddingHorizontal: 18, position: 'relative' },
+  headerRow:       { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerLogo:      { width: 46, height: 46, borderRadius: 23 },
   headerTitle:     { fontSize: 17, fontWeight: '800', color: '#f0f6fc', letterSpacing: 1.5, fontFamily: 'monospace' },
   headerSub:       { fontSize: 10, color: '#6e7681', letterSpacing: 1, marginTop: 2, fontFamily: 'monospace' },
   proBadge:        { position: 'absolute', top: 58, right: 18, backgroundColor: '#7c3aed', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
