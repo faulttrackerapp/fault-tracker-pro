@@ -239,29 +239,45 @@ export async function estimateFaultProbabilityQuick(fault, tfIdx = 0, magIdx = 1
   return { probability, historicalCount: count };
 }
 
+// Multi-window "recent vs. baseline" signal: instead of a single 90-day
+// snapshot (noisy — one unusually quiet or busy window can swing the whole
+// result), blend excess ratios across 7/14/30/90-day windows. Averaging
+// smooths out noise from any single window while still catching real,
+// sustained elevation across multiple timescales — same real fetched counts
+// and baseline rate as before, just measured more robustly.
+const RECENT_WINDOWS_DAYS = [7, 14, 30, 90];
+
+async function computeMultiWindowMultiplier(bbox, refMag, lambdaRef, cap) {
+  const counts = await Promise.all(RECENT_WINDOWS_DAYS.map(days => fetchRecentCount(bbox, refMag, days)));
+  const windows = RECENT_WINDOWS_DAYS.map((days, i) => {
+    const expected = lambdaRef * (days / 365);
+    const ratio = counts[i].count / Math.max(expected, 0.1);
+    return { days, count: counts[i].count, expected, ratio };
+  });
+  const avgRatio = windows.reduce((sum, w) => sum + w.ratio, 0) / windows.length;
+  const multiplier = Math.min(cap, Math.max(1, avgRatio));
+  return { multiplier, windows };
+}
+
 export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const lookbackYears = 20;
-  const recentDays    = 90;
   const targetMag     = MAG_VALUES[magIdx];
 
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, pickRefMag(targetMag), lookbackYears);
-  const [magnitudes, { count: recentCount }, microBaseline, { count: recentMicroCount }] = await Promise.all([
-    fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
-    fetchRecentCount(fault.bbox, refMag, recentDays),
+  const [{ count, years, refMag }, microBaseline] = await Promise.all([
+    fetchHistoricalRate(fault.bbox, pickRefMag(targetMag), lookbackYears),
     fetchHistoricalRate(fault.bbox, MICRO_MAG, lookbackYears),
-    fetchRecentCount(fault.bbox, MICRO_MAG, recentDays),
+  ]);
+  const lambdaRef      = years > 0 ? count / years : 0;
+  const microLambdaRef = microBaseline.years > 0 ? microBaseline.count / microBaseline.years : 0;
+
+  const [magnitudes, clusterResult, microResult] = await Promise.all([
+    fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
+    computeMultiWindowMultiplier(fault.bbox, refMag, lambdaRef, 5),
+    computeMultiWindowMultiplier(fault.bbox, MICRO_MAG, microLambdaRef, 3),
   ]);
   const { bValue, sampleSize, usedFallback } = estimateBValue(magnitudes, refMag);
 
-  const lambdaRef       = years > 0 ? count / years : 0;
-  const expectedRecent  = lambdaRef * (recentDays / 365);
-  const clusterMultiplier = Math.min(5, Math.max(1, recentCount / Math.max(expectedRecent, 0.02)));
-
-  const microLambdaRef      = microBaseline.years > 0 ? microBaseline.count / microBaseline.years : 0;
-  const expectedMicroRecent = microLambdaRef * (recentDays / 365);
-  const microMultiplier     = Math.min(3, Math.max(1, recentMicroCount / Math.max(expectedMicroRecent, 0.5)));
-
-  const combinedMultiplier = Math.max(clusterMultiplier, microMultiplier);
+  const combinedMultiplier = Math.max(clusterResult.multiplier, microResult.multiplier);
 
   const targetYears = TF_DAYS[tfIdx] / 365;
   const { probability, lambdaTarget } = computeProbability({
@@ -289,12 +305,11 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
     bValue,
     bValueSampleSize: sampleSize,
     bValueIsDefault: usedFallback,
-    recentCount,
-    recentDays,
-    clusterMultiplier,
+    clusterWindows: clusterResult.windows,
+    clusterMultiplier: clusterResult.multiplier,
     microMag: MICRO_MAG,
-    recentMicroCount,
-    microMultiplier,
+    microWindows: microResult.windows,
+    microMultiplier: microResult.multiplier,
     combinedMultiplier,
     confidence,
   };

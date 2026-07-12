@@ -171,17 +171,19 @@ export default function FaultDetailScreen({ route, isPro }) {
               </Text>
             </View>
             <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Recent activity (last {modelData.recentDays}d)</Text>
-              <Text style={s.methodValue}>
-                {modelData.recentCount} events · {modelData.clusterMultiplier.toFixed(1)}x baseline
-              </Text>
+              <Text style={s.methodLabel}>Recent activity (7/14/30/90d blend)</Text>
+              <Text style={s.methodValue}>{modelData.clusterMultiplier.toFixed(1)}x baseline</Text>
             </View>
+            <Text style={s.methodSubNote}>
+              {modelData.clusterWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
+            </Text>
             <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Microseismicity (M{modelData.microMag}+, last {modelData.recentDays}d)</Text>
-              <Text style={s.methodValue}>
-                {modelData.recentMicroCount} events · {modelData.microMultiplier.toFixed(1)}x baseline
-              </Text>
+              <Text style={s.methodLabel}>Microseismicity (M{modelData.microMag}+, 7/14/30/90d blend)</Text>
+              <Text style={s.methodValue}>{modelData.microMultiplier.toFixed(1)}x baseline</Text>
             </View>
+            <Text style={s.methodSubNote}>
+              {modelData.microWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
+            </Text>
             <View style={s.methodRow}>
               <Text style={s.methodLabel}>Observed annual rate (M{modelData.refMag}+)</Text>
               <Text style={s.methodValue}>{modelData.lambdaRef.toFixed(3)}/yr</Text>
@@ -198,7 +200,8 @@ export default function FaultDetailScreen({ route, isPro }) {
               Estimated with the Gutenberg-Richter frequency-magnitude relationship (using this
               region's own b-value where enough historical data exists) applied to real USGS
               earthquake data, adjusted for the stronger of two real activity signals — recent
-              M{modelData.refMag}+ clustering and microseismicity (M{modelData.microMag}+) — then combined with a
+              M{modelData.refMag}+ clustering and microseismicity (M{modelData.microMag}+), each blended across
+              7/14/30/90-day windows to smooth out single-window noise — then combined with a
               standard Poisson probability model. This is a statistical estimate from real past
               activity — not a prediction. No scientific method can reliably forecast the timing of
               a specific earthquake.
@@ -328,6 +331,7 @@ const s = StyleSheet.create({
   methodLabel:     { fontSize: 11, color: '#8b949e', fontFamily: 'monospace', flex: 1 },
   methodValue:     { fontSize: 11, color: '#f0f6fc', fontFamily: 'monospace', fontWeight: '700' },
   methodNote:      { fontSize: 10, color: '#6e7681', marginTop: 4, fontFamily: 'monospace', lineHeight: 15 },
+  methodSubNote:   { fontSize: 9, color: '#4a5568', marginBottom: 8, fontFamily: 'monospace' },
   charCard:        { marginHorizontal: 14, marginBottom: 6, backgroundColor: '#0f1318', borderRadius: 8, padding: 14, borderWidth: 1 },
   charIntro:       { fontSize: 11, color: '#8b949e', fontFamily: 'monospace', lineHeight: 16, marginBottom: 10 },
   charProb:        { fontSize: 36, fontWeight: '800', fontFamily: 'monospace', marginBottom: 10 },
