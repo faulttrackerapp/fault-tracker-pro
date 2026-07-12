@@ -70,6 +70,7 @@ export default function FaultDetailScreen({ route, isPro }) {
       <ScrollView>
         {/* Prob Card */}
         <LinearGradient colors={[risk.bg, '#07090f']} style={s.probCard}>
+          <Text style={s.probKicker}>HISTORICAL ACTIVITY LIKELIHOOD</Text>
           <Text style={[s.probLabel, { color: risk.text }]}>
             {MAG_OPTIONS[magIdx]} · NEXT {TIMEFRAMES[tfIdx].toUpperCase()}
           </Text>
@@ -209,16 +210,17 @@ export default function FaultDetailScreen({ route, isPro }) {
           </View>
         )}
 
-        {/* Relative Activity Score — real signals kept separate from the probability itself */}
-        <Text style={s.sectionTitle}>📈 RELATIVE ACTIVITY SCORE</Text>
+        {/* Real-Time Signal Score — real signals kept separate from the probability itself */}
+        <Text style={s.sectionTitle}>📈 REAL-TIME SIGNAL SCORE</Text>
         {!activityData ? (
           <ActivityIndicator color="#58a6ff" style={{ marginVertical: 12 }} />
         ) : (
           <View style={[s.methodCard, { borderColor: getRisk(activityData.activityScore / 100).bar + '66' }]}>
             <Text style={s.charIntro}>
-              A separate, complementary indicator — not part of the probability above. Averages four
-              real "current vs. this fault's own baseline" signals over the last 90 days. 0 means
-              nothing unusual; 100 means all four signals are strongly elevated at once.
+              A separate, complementary indicator — not part of the Historical Activity Likelihood
+              above. Averages four real "current vs. this fault's own baseline" signals over the
+              last 90 days. 0 means nothing unusual; 100 means all four signals are strongly
+              elevated at once.
             </Text>
             <Text style={[s.charProb, { color: getRisk(activityData.activityScore / 100).text }]}>
               {activityData.activityScore.toFixed(0)}<Text style={{ fontSize: 20 }}>/100</Text>
@@ -250,7 +252,7 @@ export default function FaultDetailScreen({ route, isPro }) {
               events weigh far more than an event count alone. Depth trend is shown for transparency
               only — seismology has no settled rule for whether shallowing or deepening implies more
               or less risk, so it isn't scored. All values are real, live USGS data for this fault's
-              region; this score is experimental and independent of the probability estimate above.
+              region; this score is experimental and independent of the Historical Activity Likelihood above.
             </Text>
           </View>
         )}
@@ -297,6 +299,7 @@ export default function FaultDetailScreen({ route, isPro }) {
 const s = StyleSheet.create({
   container:       { flex: 1, backgroundColor: '#07090f' },
   probCard:        { padding: 20, paddingTop: 24 },
+  probKicker:      { fontSize: 9, color: '#6e7681', letterSpacing: 1.8, marginBottom: 4, fontFamily: 'monospace', fontWeight: '700' },
   probLabel:       { fontSize: 10, letterSpacing: 1.6, marginBottom: 6, fontFamily: 'monospace' },
   probValue:       { fontSize: 58, fontWeight: '800', lineHeight: 62, fontFamily: 'monospace' },
   riskBadge:       { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 3, marginTop: 8 },

@@ -115,7 +115,7 @@ export default function MapScreen({ navigation }) {
             <View style={s.detailBarBg}>
               <View style={[s.detailBarFill, { width: `${p * 100}%`, backgroundColor: risk.bar }]} />
             </View>
-            <Text style={s.detailCta}>Tap for full probability breakdown →</Text>
+            <Text style={s.detailCta}>Tap for full likelihood breakdown →</Text>
           </TouchableOpacity>
         );
       })()}

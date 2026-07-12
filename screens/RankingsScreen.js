@@ -76,7 +76,7 @@ export default function RankingsScreen({ route, navigation }) {
         })}
 
         <View style={s.footer}>
-          <Text style={s.footerText}>Tap any fault for full probability breakdown + live USGS events</Text>
+          <Text style={s.footerText}>Tap any fault for full likelihood breakdown + live USGS events</Text>
         </View>
       </ScrollView>
     </View>

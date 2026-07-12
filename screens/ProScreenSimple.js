@@ -17,11 +17,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 const FEATURES = [
   { icon: '📡', title: 'Unlimited Live Events',   sub: 'Full USGS history, no cap',              pro: true  },
   { icon: '🔔', title: 'Proximity Push Alerts',   sub: 'Real-time alerts when EQ hits near you', pro: true  },
-  { icon: '🗺️',  title: 'All Fault Systems',      sub: 'Full historical-data probability breakdown', pro: true  },
+  { icon: '🗺️',  title: 'All Fault Systems',      sub: 'Full historical-data likelihood breakdown', pro: true  },
   { icon: '📥', title: 'CSV / PDF Export',        sub: 'Download your data anytime',             pro: true  },
   { icon: '🔕', title: 'Ad-Free Forever',         sub: 'Zero ads, ever',                         pro: true  },
   { icon: '⚡', title: 'Top 5 Live Events',       sub: 'Global M4.5+ feed',                      pro: false },
-  { icon: '🏆', title: 'Top 5 Fault Rankings',    sub: 'Probability leaderboard',                pro: false },
+  { icon: '🏆', title: 'Top 5 Fault Rankings',    sub: 'Likelihood leaderboard',                pro: false },
   { icon: '🔍', title: '3 Nearby Events Preview', sub: 'Limited event history',                  pro: false },
 ];
 
