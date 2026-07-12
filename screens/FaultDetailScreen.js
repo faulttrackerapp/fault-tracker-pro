@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
   ActivityIndicator, StyleSheet,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } from '../constants/faults';
 import { estimateFaultProbability, estimateCharacteristicProbability, estimateActivityScore, computeDepthTrend, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
+import { generateActivitySummary, generateChangeExplanation } from '../utils/summaries';
+import { isWatchlisted, toggleWatchlist } from '../utils/watchlist';
 
-export default function FaultDetailScreen({ route, isPro }) {
+export default function FaultDetailScreen({ route, navigation, isPro }) {
   const { faultId, tfIdx: initTf = 0, magIdx: initMag = 3 } = route.params || {};
   const [tfIdx,         setTfIdx]        = useState(initTf);
   const [magIdx,        setMagIdx]       = useState(initMag);
@@ -18,6 +21,9 @@ export default function FaultDetailScreen({ route, isPro }) {
   const [activityData,  setActivityData] = useState(null);
   const [depthTrend,    setDepthTrend]   = useState(null);
   const [showAdvanced,  setShowAdvanced] = useState(false);
+  const [watched,       setWatched]      = useState(false);
+  const [changeExplanation, setChangeExplanation] = useState(null);
+  const prevStateRef = useRef(null);
 
   const fault = FAULTS.find(f => f.id === faultId);
 
@@ -35,6 +41,14 @@ export default function FaultDetailScreen({ route, isPro }) {
           setDepthTrend(computeDepthTrend(events));
           setProb(model.probability);
           setModelData(model);
+          if (prevStateRef.current) {
+            setChangeExplanation(generateChangeExplanation({
+              prevProb: prevStateRef.current.prob, newProb: model.probability,
+              prevMagIdx: prevStateRef.current.magIdx, newMagIdx: magIdx,
+              prevTfIdx: prevStateRef.current.tfIdx, newTfIdx: tfIdx,
+            }));
+          }
+          prevStateRef.current = { prob: model.probability, magIdx, tfIdx };
         }
       } catch {
         if (!cancelled) {
@@ -58,6 +72,17 @@ export default function FaultDetailScreen({ route, isPro }) {
     estimateActivityScore(fault).then(data => { if (!cancelled) setActivityData(data); });
     return () => { cancelled = true; };
   }, [faultId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    isWatchlisted(faultId).then(v => { if (!cancelled) setWatched(v); });
+    return () => { cancelled = true; };
+  }, [faultId]);
+
+  const handleToggleWatch = async () => {
+    setWatched(v => !v); // optimistic
+    await toggleWatchlist(faultId);
+  };
 
   if (!fault) return <View style={s.container}><Text style={{ color: '#fff' }}>Fault not found.</Text></View>;
 
@@ -100,11 +125,30 @@ export default function FaultDetailScreen({ route, isPro }) {
 
           {/* Fault meta */}
           <View style={s.faultMeta}>
-            <Text style={s.faultMetaName}>{fault.flag} {fault.label}</Text>
-            <Text style={s.faultMetaRegion}>{fault.region}</Text>
-            <Text style={[s.faultMetaType, { color: TYPE_COLORS[fault.type] }]}>{fault.type}</Text>
+            <View style={s.faultMetaRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.faultMetaName}>{fault.flag} {fault.label}</Text>
+                <Text style={s.faultMetaRegion}>{fault.region}</Text>
+                <Text style={[s.faultMetaType, { color: TYPE_COLORS[fault.type] }]}>{fault.type}</Text>
+              </View>
+              <TouchableOpacity style={s.watchBtn} onPress={handleToggleWatch}>
+                <Ionicons name={watched ? 'star' : 'star-outline'} size={22} color={watched ? '#eab308' : '#6e7681'} />
+              </TouchableOpacity>
+            </View>
           </View>
         </LinearGradient>
+
+        {/* AI-style activity summary + change explanation */}
+        {activityData && (
+          <View style={s.summaryCard}>
+            <Text style={s.summaryText}>💬 {generateActivitySummary(fault, activityData)}</Text>
+          </View>
+        )}
+        {changeExplanation && (
+          <View style={s.explanationCard}>
+            <Text style={s.explanationText}>ℹ️ {changeExplanation}</Text>
+          </View>
+        )}
 
         {/* Filter pills */}
         <View style={s.controlRow}>
@@ -240,6 +284,11 @@ export default function FaultDetailScreen({ route, isPro }) {
           </>
         )}
 
+        {/* Time-lapse playback entry point */}
+        <TouchableOpacity style={s.timeLapseBtn} onPress={() => navigation.navigate('TimeLapse', { faultId })}>
+          <Text style={s.timeLapseBtnText}>▶ TIME-LAPSE PLAYBACK (LAST 90 DAYS)</Text>
+        </TouchableOpacity>
+
         {/* Advanced calculation details toggle */}
         <TouchableOpacity style={s.advancedToggle} onPress={() => setShowAdvanced(v => !v)}>
           <Text style={s.advancedToggleText}>{showAdvanced ? '▾ HIDE' : '▸ SHOW'} ADVANCED CALCULATION DETAILS</Text>
@@ -326,6 +375,12 @@ const s = StyleSheet.create({
   probBarBg:       { height: 5, backgroundColor: '#07090f', borderRadius: 3, overflow: 'hidden', marginTop: 14 },
   probBarFill:     { height: '100%', borderRadius: 3 },
   faultMeta:       { marginTop: 14 },
+  faultMetaRow:    { flexDirection: 'row', alignItems: 'flex-start' },
+  watchBtn:        { padding: 6 },
+  summaryCard:     { marginHorizontal: 14, marginTop: 12, padding: 12, backgroundColor: '#0f1318', borderRadius: 8, borderWidth: 1, borderColor: '#1e2530' },
+  summaryText:     { fontSize: 12, color: '#c9d1d9', fontFamily: 'monospace', lineHeight: 18 },
+  explanationCard: { marginHorizontal: 14, marginTop: 8, padding: 10, backgroundColor: '#0d1420', borderRadius: 7, borderWidth: 1, borderColor: '#1f2a3d' },
+  explanationText: { fontSize: 11, color: '#8bb4e8', fontFamily: 'monospace', lineHeight: 16 },
   faultMetaName:   { fontSize: 14, color: '#f0f6fc', fontWeight: '700', fontFamily: 'monospace' },
   faultMetaRegion: { fontSize: 11, color: '#8b949e', marginTop: 2, fontFamily: 'monospace' },
   faultMetaType:   { fontSize: 11, marginTop: 2, fontFamily: 'monospace' },
@@ -352,6 +407,8 @@ const s = StyleSheet.create({
   methodValue:     { fontSize: 11, color: '#f0f6fc', fontFamily: 'monospace', fontWeight: '700' },
   methodNote:      { fontSize: 10, color: '#6e7681', marginTop: 4, fontFamily: 'monospace', lineHeight: 15 },
   methodSubNote:   { fontSize: 9, color: '#4a5568', marginBottom: 8, fontFamily: 'monospace' },
+  timeLapseBtn:    { marginHorizontal: 14, marginTop: 12, marginBottom: 6, paddingVertical: 10, borderRadius: 7, backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d', alignItems: 'center' },
+  timeLapseBtnText:{ fontSize: 10, color: '#a78bfa', fontWeight: '700', letterSpacing: 1, fontFamily: 'monospace' },
   advancedToggle:  { marginHorizontal: 14, marginTop: 6, marginBottom: 6, paddingVertical: 10, borderRadius: 7, borderWidth: 1, borderColor: '#30363d', alignItems: 'center' },
   advancedToggleText: { fontSize: 10, color: '#58a6ff', fontWeight: '700', letterSpacing: 1, fontFamily: 'monospace' },
   charCard:        { marginHorizontal: 14, marginBottom: 6, backgroundColor: '#0f1318', borderRadius: 8, padding: 14, borderWidth: 1 },

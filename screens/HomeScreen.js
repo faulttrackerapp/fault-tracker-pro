@@ -69,6 +69,9 @@ export default function HomeScreen({ navigation, isPro }) {
         <TouchableOpacity style={s.conditionsBtn} onPress={() => navigation.navigate('GlobalConditions')}>
           <Text style={s.conditionsBtnText}>🌍 TODAY'S GLOBAL CONDITIONS →</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={[s.conditionsBtn, { marginTop: 8 }]} onPress={() => navigation.navigate('Watchlist')}>
+          <Text style={s.conditionsBtnText}>⭐ MY WATCHLIST →</Text>
+        </TouchableOpacity>
 
         {/* Controls */}
         <View style={s.controlGroup}>

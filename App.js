@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator }     from '@react-navigation/stack';
@@ -11,6 +11,9 @@ import AlertsScreen           from './screens/AlertsScreen';
 import MapScreen              from './screens/MapScreen';
 import ProScreen              from './screens/ProScreenSimple';
 import GlobalConditionsScreen from './screens/GlobalConditionsScreen';
+import WatchlistScreen        from './screens/WatchlistScreen';
+import TimeLapseScreen        from './screens/TimeLapseScreen';
+import { registerForPushNotifications, startWatchlistPolling } from './utils/notifications';
 
 const Tab   = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -42,6 +45,12 @@ function HomeStack({ isPro, onUpgrade }) {
       <Stack.Screen name="GlobalConditions" options={{ title: 'GLOBAL CONDITIONS' }}>
         {props => <GlobalConditionsScreen {...props} />}
       </Stack.Screen>
+      <Stack.Screen name="Watchlist" options={{ title: 'MY WATCHLIST' }}>
+        {props => <WatchlistScreen {...props} />}
+      </Stack.Screen>
+      <Stack.Screen name="TimeLapse" options={{ title: 'TIME-LAPSE' }}>
+        {props => <TimeLapseScreen {...props} />}
+      </Stack.Screen>
     </Stack.Navigator>
   );
 }
@@ -54,6 +63,19 @@ export default function App() {
     // For now, mock-toggle for development
     setIsPro(true);
   };
+
+  // Foreground-only watchlist activity monitoring. True background
+  // monitoring (checking with the app fully closed) would need a backend
+  // server or unreliable OS background-fetch APIs — see notes in
+  // utils/notifications.js. This checks every 5 minutes while the app is
+  // open and notifies on a real transition into elevated/high activity.
+  useEffect(() => {
+    let cleanup;
+    registerForPushNotifications().then(() => {
+      cleanup = startWatchlistPolling();
+    });
+    return () => cleanup?.();
+  }, []);
 
   return (
     <NavigationContainer theme={NAV_THEME}>

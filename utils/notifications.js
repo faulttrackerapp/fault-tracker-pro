@@ -1,6 +1,9 @@
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
+import { estimateQuickActivityLevel } from './seismic';
+import { getWatchlist } from './watchlist';
+import { FAULTS } from '../constants/faults';
 
 // ─── NOTIFICATION HANDLER ─────────────────────────────────────────────────────
 Notifications.setNotificationHandler({
@@ -108,6 +111,49 @@ export function startAlertPolling({ userLat, userLon, minMag, radiusKm, onAlert 
   poll(); // immediate first check
   const intervalId = setInterval(poll, INTERVAL_MS);
   return () => clearInterval(intervalId); // return cleanup function
+}
+
+// ─── WATCHLIST ACTIVITY POLL (foreground only) ────────────────────────────────
+// True background monitoring (checking while the app is fully closed) would
+// need a backend server on a schedule pushing via Expo's push service, or the
+// OS's background-fetch APIs — which are unreliable, especially on iOS (no
+// guaranteed interval, often throttled to hours). This polls reliably while
+// the app is open/running, same pattern as startAlertPolling above. Notifies
+// only on a real level transition INTO elevated/high, not on every poll.
+export function startWatchlistPolling({ onAlert } = {}) {
+  const INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+  const lastLevels = {};
+
+  const poll = async () => {
+    try {
+      const ids = await getWatchlist();
+      const faults = FAULTS.filter(f => ids.includes(f.id));
+      for (const fault of faults) {
+        const { level, ratio } = await estimateQuickActivityLevel(fault);
+        const prevLevel = lastLevels[fault.id];
+        if (prevLevel && prevLevel !== level && (level === 'elevated' || level === 'high')) {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: `${level === 'high' ? '🔴' : '🟡'} ${fault.label} activity ${level}`,
+              body: `Recent activity is ${ratio.toFixed(1)}x its baseline rate.`,
+              data:  { faultId: fault.id },
+              sound: 'default',
+              color: level === 'high' ? '#ef4444' : '#eab308',
+            },
+            trigger: null,
+          });
+          onAlert?.(fault, level);
+        }
+        lastLevels[fault.id] = level;
+      }
+    } catch (e) {
+      console.log('Watchlist poll error:', e.message);
+    }
+  };
+
+  poll(); // immediate first check
+  const intervalId = setInterval(poll, INTERVAL_MS);
+  return () => clearInterval(intervalId);
 }
 
 function haversineKmLocal(lat1, lon1, lat2, lon2) {
