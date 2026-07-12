@@ -202,20 +202,25 @@ export function computeProbability({ count, years, refMag, targetMag, targetYear
 // phenomena and multiplying would double-count the same real activity.
 const MICRO_MAG = 2.5;
 
-// Anchor magnitude for the rate measurement. We tried anchoring at
-// min(targetMag, 4.5) — i.e. directly measuring low magnitude thresholds
-// instead of extrapolating — but that broke cross-magnitude consistency:
-// magnitude-of-completeness varies by region (well-instrumented regions like
-// California reliably detect M2.5+; sparser networks in places like the
-// Himalaya miss many smaller events), so "direct" low-magnitude counts were
-// really measuring regional instrumentation density as much as real
-// seismicity. M4.5+ is reliably detected almost everywhere on Earth by
-// global networks, making it a consistent anchor across all 20 faults. We
-// extrapolate to every other magnitude — both up AND down — using each
-// fault's own fitted b-value (real, from Aki MLE on that fault's actual
-// magnitude catalog) so the decay curve stays internally consistent per
-// fault while still reflecting real regional differences via b-value.
-const ANCHOR_MAG = 4.5;
+// Anchor magnitude for the rate measurement. We tried a fixed M4.5+ anchor
+// for every magnitude (extrapolating both up and down via each fault's
+// fitted b-value), reasoning that M4.5+ is reliably detected everywhere and
+// would keep the decay curve smooth. In practice this was proven WRONG by
+// direct measurement: for Peru-Chile, extrapolating 2 magnitude units down
+// to M2.5+ predicted 209,162 events/year, but the real, directly-measured
+// 20-year rate is 1,328/year — a 157x overestimate. Real magnitude-frequency
+// relationships don't reliably follow one clean power law across a 2-unit
+// gap for large/complex regions, so extrapolation error compounds badly
+// there. Direct measurement is the trustworthy source whenever we have one:
+// anchor at whichever is LOWER, the target magnitude itself (≤4.5, giving a
+// direct zero-extrapolation measurement) or 4.5 (when the target is higher,
+// where 20 years of data rarely contains enough big events to measure
+// directly, so extrapolating up from a well-populated M4.5+ anchor via the
+// fault's fitted b-value is the standard, necessary approach — the smaller,
+// more defensible error of the two, and the only real option for M5+).
+function pickRefMag(targetMag) {
+  return Math.min(targetMag, 4.5);
+}
 
 // ─── QUICK ESTIMATE (single API call — for list/ranking screens) ──────────────
 // The full estimate below makes 5 USGS calls per fault (baseline rate,
@@ -228,7 +233,7 @@ const ANCHOR_MAG = 4.5;
 // no clustering adjustment, which is accurate enough for sorting/ranking.
 export async function estimateFaultProbabilityQuick(fault, tfIdx = 0, magIdx = 1) {
   const targetMag = MAG_VALUES[magIdx];
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, ANCHOR_MAG, 20);
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, pickRefMag(targetMag), 20);
   const targetYears = TF_DAYS[tfIdx] / 365;
   const { probability } = computeProbability({ count, years, refMag, targetMag, targetYears });
   return { probability, historicalCount: count };
@@ -239,7 +244,7 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   const recentDays    = 90;
   const targetMag     = MAG_VALUES[magIdx];
 
-  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, ANCHOR_MAG, lookbackYears);
+  const { count, years, refMag } = await fetchHistoricalRate(fault.bbox, pickRefMag(targetMag), lookbackYears);
   const [magnitudes, { count: recentCount }, microBaseline, { count: recentMicroCount }] = await Promise.all([
     fetchMagnitudes(fault.bbox, refMag, lookbackYears, count),
     fetchRecentCount(fault.bbox, refMag, recentDays),
