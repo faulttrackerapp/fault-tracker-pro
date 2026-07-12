@@ -4,7 +4,7 @@ import { TF_DAYS, MAG_VALUES, CHARACTERISTIC_DATA } from '../constants/faults';
 // Plain fetch() can hang indefinitely on a slow/dead connection. Every USGS
 // call below is wrapped so a stalled request fails fast instead of leaving
 // the whole screen stuck on a spinner for a minute or more.
-async function fetchWithTimeout(url, timeoutMs = 8000) {
+async function fetchWithTimeout(url, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
