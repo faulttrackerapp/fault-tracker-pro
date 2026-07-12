@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } from '../constants/faults';
-import { estimateFaultProbability, estimateCharacteristicProbability, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
+import { estimateFaultProbability, estimateCharacteristicProbability, estimateActivityScore, computeDepthTrend, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
 
 export default function FaultDetailScreen({ route, isPro }) {
   const { faultId, tfIdx: initTf = 0, magIdx: initMag = 3 } = route.params || {};
@@ -15,6 +15,8 @@ export default function FaultDetailScreen({ route, isPro }) {
   const [modelData,     setModelData]    = useState(null);
   const [prob,          setProb]         = useState(0);
   const [loading,       setLoading]      = useState(true);
+  const [activityData,  setActivityData] = useState(null);
+  const [depthTrend,    setDepthTrend]   = useState(null);
 
   const fault = FAULTS.find(f => f.id === faultId);
 
@@ -29,6 +31,7 @@ export default function FaultDetailScreen({ route, isPro }) {
         ]);
         if (!cancelled) {
           setLiveEvents(events);
+          setDepthTrend(computeDepthTrend(events));
           setProb(model.probability);
           setModelData(model);
         }
@@ -44,6 +47,16 @@ export default function FaultDetailScreen({ route, isPro }) {
     load();
     return () => { cancelled = true; };
   }, [faultId, tfIdx, magIdx]);
+
+  // Activity score is independent of the timeframe/magnitude pill selection
+  // (it's a real-time signal, not a forecast), so it only needs to refetch
+  // when the fault itself changes — refetching it on every pill tap would be
+  // wasteful (9 extra API calls) and pointless since the answer wouldn't change.
+  useEffect(() => {
+    let cancelled = false;
+    estimateActivityScore(fault).then(data => { if (!cancelled) setActivityData(data); });
+    return () => { cancelled = true; };
+  }, [faultId]);
 
   if (!fault) return <View style={s.container}><Text style={{ color: '#fff' }}>Fault not found.</Text></View>;
 
@@ -189,6 +202,52 @@ export default function FaultDetailScreen({ route, isPro }) {
               standard Poisson probability model. This is a statistical estimate from real past
               activity — not a prediction. No scientific method can reliably forecast the timing of
               a specific earthquake.
+            </Text>
+          </View>
+        )}
+
+        {/* Relative Activity Score — real signals kept separate from the probability itself */}
+        <Text style={s.sectionTitle}>📈 RELATIVE ACTIVITY SCORE</Text>
+        {!activityData ? (
+          <ActivityIndicator color="#58a6ff" style={{ marginVertical: 12 }} />
+        ) : (
+          <View style={[s.methodCard, { borderColor: getRisk(activityData.activityScore / 100).bar + '66' }]}>
+            <Text style={s.charIntro}>
+              A separate, complementary indicator — not part of the probability above. Averages four
+              real "current vs. this fault's own baseline" signals over the last 90 days. 0 means
+              nothing unusual; 100 means all four signals are strongly elevated at once.
+            </Text>
+            <Text style={[s.charProb, { color: getRisk(activityData.activityScore / 100).text }]}>
+              {activityData.activityScore.toFixed(0)}<Text style={{ fontSize: 20 }}>/100</Text>
+            </Text>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>M5.0+ activity</Text>
+              <Text style={s.methodValue}>{activityData.raw.m5RecentCount} recent vs {activityData.raw.m5ExpectedCount.toFixed(1)} expected ({activityData.raw.m5Ratio.toFixed(1)}x)</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>M6.0+ activity</Text>
+              <Text style={s.methodValue}>{activityData.raw.m6RecentCount} recent vs {activityData.raw.m6ExpectedCount.toFixed(1)} expected ({activityData.raw.m6Ratio.toFixed(1)}x)</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Seismic moment release</Text>
+              <Text style={s.methodValue}>{activityData.raw.momentRatio.toFixed(1)}x baseline</Text>
+            </View>
+            <View style={s.methodRow}>
+              <Text style={s.methodLabel}>Cluster trend (last 30d vs prior 30d)</Text>
+              <Text style={s.methodValue}>{activityData.raw.count0_30} vs {activityData.raw.count30_60} ({activityData.raw.growthRatio.toFixed(1)}x)</Text>
+            </View>
+            {depthTrend && (
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Depth trend (this window, informational)</Text>
+                <Text style={s.methodValue}>{depthTrend.deltaKm > 0 ? '+' : ''}{depthTrend.deltaKm.toFixed(1)} km ({depthTrend.deltaKm > 0 ? 'deeper' : 'shallower'}, n={depthTrend.sampleSize})</Text>
+              </View>
+            )}
+            <Text style={s.methodNote}>
+              Seismic moment uses the real Hanks-Kanamori relation (M0=10^(1.5M+9.1)), so large
+              events weigh far more than an event count alone. Depth trend is shown for transparency
+              only — seismology has no settled rule for whether shallowing or deepening implies more
+              or less risk, so it isn't scored. All values are real, live USGS data for this fault's
+              region; this score is experimental and independent of the probability estimate above.
             </Text>
           </View>
         )}

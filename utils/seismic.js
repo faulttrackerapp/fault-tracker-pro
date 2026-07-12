@@ -300,6 +300,149 @@ export async function estimateFaultProbability(fault, tfIdx = 0, magIdx = 1) {
   };
 }
 
+// ─── RELATIVE ACTIVITY SCORE (real, separate from the probability model) ──────
+// A complementary, transparent 0-100 indicator built from real signals that
+// don't cleanly belong inside the Poisson probability itself. Kept SEPARATE
+// rather than folded into the probability multiplier, so the core statistical
+// estimate stays clean and well-defined, and these (more heuristic, but still
+// 100% real-data-driven) signals are visible on their own terms.
+//
+// Seismic moment release: real physics (Hanks & Kanamori 1979),
+// M0 = 10^(1.5*Mw + 9.1) in Newton-meters. Weights big earthquakes far more
+// heavily than a simple event count would — one M6.5 releases roughly as
+// much energy as 1,000 M4.5 events combined.
+export function computeSeismicMoment(magnitudes) {
+  return magnitudes.reduce((sum, m) => sum + Math.pow(10, 1.5 * m + 9.1), 0);
+}
+
+// Generalized recent-window count query (fetchRecentCount is the days-ago=0
+// special case of this), used for the cluster-growth-trend comparison below.
+export async function fetchCountInWindow(bbox, refMag, daysAgoStart, daysAgoEnd) {
+  const key = `${bbox.join(',')}_${refMag}_${daysAgoStart}_${daysAgoEnd}_window`;
+  if (rateCache.has(key)) return rateCache.get(key);
+
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const end   = new Date(Date.now() - daysAgoStart * 86400000).toISOString();
+  const start = new Date(Date.now() - daysAgoEnd * 86400000).toISOString();
+  const url =
+    `https://earthquake.usgs.gov/fdsnws/event/1/count?format=text` +
+    `&starttime=${start}&endtime=${end}` +
+    `&minmagnitude=${refMag}` +
+    `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
+    `&minlongitude=${minLon}&maxlongitude=${maxLon}`;
+
+  const result = { count: 0, days: daysAgoEnd - daysAgoStart };
+  try {
+    const res  = await fetchWithTimeout(url);
+    const text = await res.text();
+    result.count = parseInt(text, 10) || 0;
+  } catch (e) {
+    console.log('fetchCountInWindow error:', e);
+  }
+  rateCache.set(key, result);
+  return result;
+}
+
+// Depth migration: a real, objective statistic (average depth of the more
+// recent half of a set of real events vs. the earlier half) — NOT scored or
+// folded into the activity score, since there's no settled, general rule in
+// seismology for whether shallowing or deepening implies more or less risk
+// (it's context/setting-dependent). Shown as a transparent data point, not a
+// verdict. Operates on events already fetched for the live-events list, so
+// no extra API call.
+export function computeDepthTrend(events) {
+  const withDepth = events
+    .map(ev => ({ depth: ev.geometry?.coordinates?.[2], time: ev.properties?.time }))
+    .filter(e => typeof e.depth === 'number' && typeof e.time === 'number')
+    .sort((a, b) => a.time - b.time);
+  if (withDepth.length < 4) return null;
+
+  const mid = Math.floor(withDepth.length / 2);
+  const earlierHalf = withDepth.slice(0, mid);
+  const laterHalf   = withDepth.slice(mid);
+  const avg = arr => arr.reduce((s, e) => s + e.depth, 0) / arr.length;
+  const earlierAvg = avg(earlierHalf);
+  const laterAvg    = avg(laterHalf);
+
+  return {
+    earlierAvgDepth: earlierAvg,
+    laterAvgDepth: laterAvg,
+    deltaKm: laterAvg - earlierAvg,
+    sampleSize: withDepth.length,
+  };
+}
+
+// Converts a real "current vs. baseline" ratio into a bounded 0-100 sub-score:
+// ratio<=1 (at or below baseline) -> 0; ratio>=5x baseline -> 100 (capped);
+// linear in between. Simple and explainable — not a fitted/tuned curve.
+function ratioToSubScore(ratio) {
+  return Math.min(100, Math.max(0, (ratio - 1) * 25));
+}
+
+export async function estimateActivityScore(fault, refMag = 4.5) {
+  const bbox = fault.bbox;
+  const lookbackYears = 20;
+
+  const [baseline, recent90, base5, recent5, base6, recent6, window0_30, window30_60] =
+    await Promise.all([
+      fetchHistoricalRate(bbox, refMag, lookbackYears),
+      fetchRecentCount(bbox, refMag, 90),
+      fetchHistoricalRate(bbox, 5.0, lookbackYears),
+      fetchRecentCount(bbox, 5.0, 90),
+      fetchHistoricalRate(bbox, 6.0, lookbackYears),
+      fetchRecentCount(bbox, 6.0, 90),
+      fetchCountInWindow(bbox, refMag, 0, 30),
+      fetchCountInWindow(bbox, refMag, 30, 60),
+    ]);
+  // Real magnitudes in the last 90 days, sized to the real recent count so
+  // large active faults don't get silently truncated.
+  const recentMags = await fetchMagnitudes(bbox, refMag, 90 / 365, recent90.count);
+
+  // M5+ / M6+ spike signals: same real excess-ratio-vs-baseline logic used
+  // for the main clustering signal, at magnitudes large enough that a spike
+  // is a meaningfully different (and rarer, more significant) signal.
+  const rate5 = base5.years > 0 ? base5.count / base5.years : 0;
+  const expected5 = rate5 * (90 / 365);
+  const ratio5 = recent5.count / Math.max(expected5, 0.02);
+
+  const rate6 = base6.years > 0 ? base6.count / base6.years : 0;
+  const expected6 = rate6 * (90 / 365);
+  const ratio6 = recent6.count / Math.max(expected6, 0.01);
+
+  // Seismic moment release: real recent moment vs. real expected moment,
+  // where expected is derived from the SAME 20-year magnitude catalog
+  // already fetched for b-value estimation (no extra call needed for it).
+  const baselineMags = await fetchMagnitudes(bbox, refMag, lookbackYears, baseline.count);
+  const baselineMoment = computeSeismicMoment(baselineMags);
+  const expectedMoment90d = baselineMoment * (90 / (lookbackYears * 365));
+  const recentMoment = computeSeismicMoment(recentMags);
+  const momentRatio = recentMoment / Math.max(expectedMoment90d, 1e6);
+
+  // Cluster growth: is the rate in the most recent 30 days higher than the
+  // prior 30 days (days 30-60 ago)? >1 means activity is accelerating, not
+  // just elevated-and-flat.
+  const growthRatio = window0_30.count / Math.max(window30_60.count, 0.5);
+
+  const subScores = {
+    m5Spike: ratioToSubScore(ratio5),
+    m6Spike: ratioToSubScore(ratio6),
+    momentRelease: ratioToSubScore(momentRatio),
+    clusterGrowth: ratioToSubScore(growthRatio),
+  };
+  const activityScore = (subScores.m5Spike + subScores.m6Spike + subScores.momentRelease + subScores.clusterGrowth) / 4;
+
+  return {
+    activityScore,
+    subScores,
+    raw: {
+      m5RecentCount: recent5.count, m5ExpectedCount: expected5, m5Ratio: ratio5,
+      m6RecentCount: recent6.count, m6ExpectedCount: expected6, m6Ratio: ratio6,
+      recentMoment, expectedMoment: expectedMoment90d, momentRatio,
+      count0_30: window0_30.count, count30_60: window30_60.count, growthRatio,
+    },
+  };
+}
+
 // ─── USGS API ─────────────────────────────────────────────────────────────────
 export async function fetchUSGSFault(bbox, minMag, days) {
   const end   = new Date().toISOString();
