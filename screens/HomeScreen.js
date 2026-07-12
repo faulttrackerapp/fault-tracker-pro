@@ -66,6 +66,10 @@ export default function HomeScreen({ navigation, isPro }) {
         style={s.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor="#58a6ff" />}
       >
+        <TouchableOpacity style={s.conditionsBtn} onPress={() => navigation.navigate('GlobalConditions')}>
+          <Text style={s.conditionsBtnText}>🌍 TODAY'S GLOBAL CONDITIONS →</Text>
+        </TouchableOpacity>
+
         {/* Controls */}
         <View style={s.controlGroup}>
           <View style={s.labelRow}>
@@ -215,6 +219,8 @@ const s = StyleSheet.create({
   miniBarBg:       { height: 3, backgroundColor: '#07090f', borderRadius: 2, overflow: 'hidden' },
   miniBarFill:     { height: '100%', borderRadius: 2 },
   viewAllBtn:      { margin: 16, padding: 12, backgroundColor: '#161b22', borderRadius: 7, borderWidth: 1, borderColor: '#30363d', alignItems: 'center' },
+  conditionsBtn:   { margin: 16, marginBottom: 0, padding: 12, backgroundColor: '#0f1318', borderRadius: 8, borderWidth: 1, borderColor: '#21262d', alignItems: 'center' },
+  conditionsBtnText: { color: '#58a6ff', fontSize: 12, fontWeight: '700', letterSpacing: 0.5, fontFamily: 'monospace' },
   viewAllText:     { color: '#58a6ff', fontSize: 12, fontWeight: '700', letterSpacing: 1, fontFamily: 'monospace' },
   emptyCard:       { marginHorizontal: 16, padding: 16, backgroundColor: '#0f1318', borderRadius: 8, alignItems: 'center' },
   emptyText:       { color: '#6e7681', fontSize: 12, fontFamily: 'monospace', textAlign: 'center' },

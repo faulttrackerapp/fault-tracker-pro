@@ -17,6 +17,7 @@ export default function FaultDetailScreen({ route, isPro }) {
   const [loading,       setLoading]      = useState(true);
   const [activityData,  setActivityData] = useState(null);
   const [depthTrend,    setDepthTrend]   = useState(null);
+  const [showAdvanced,  setShowAdvanced] = useState(false);
 
   const fault = FAULTS.find(f => f.id === faultId);
 
@@ -151,65 +152,6 @@ export default function FaultDetailScreen({ route, isPro }) {
           </View>
         )}
 
-        {/* Methodology breakdown */}
-        <Text style={s.sectionTitle}>📊 HOW THIS IS CALCULATED</Text>
-        {modelData && (
-          <View style={s.methodCard}>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Historical events analyzed</Text>
-              <Text style={s.methodValue}>{modelData.historicalCount} (M{modelData.refMag}+, last {modelData.historicalYears} yrs)</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Data confidence</Text>
-              <Text style={[s.methodValue, {
-                color: modelData.confidence === 'high' ? '#22c55e' : modelData.confidence === 'moderate' ? '#eab308' : '#f87171',
-              }]}>{modelData.confidence.toUpperCase()}</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Regional b-value</Text>
-              <Text style={s.methodValue}>
-                {modelData.bValue.toFixed(2)}{modelData.bValueIsDefault ? ' (global default)' : ` (n=${modelData.bValueSampleSize})`}
-              </Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Recent activity (7/14/30/90d blend)</Text>
-              <Text style={s.methodValue}>{modelData.clusterMultiplier.toFixed(1)}x baseline</Text>
-            </View>
-            <Text style={s.methodSubNote}>
-              {modelData.clusterWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
-            </Text>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Microseismicity (M{modelData.microMag}+, 7/14/30/90d blend)</Text>
-              <Text style={s.methodValue}>{modelData.microMultiplier.toFixed(1)}x baseline</Text>
-            </View>
-            <Text style={s.methodSubNote}>
-              {modelData.microWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
-            </Text>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Observed annual rate (M{modelData.refMag}+)</Text>
-              <Text style={s.methodValue}>{modelData.lambdaRef.toFixed(3)}/yr</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Adjusted rate at {MAG_OPTIONS[magIdx]}</Text>
-              <Text style={s.methodValue}>{modelData.lambdaTarget.toFixed(4)}/yr</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Expected events in this window</Text>
-              <Text style={s.methodValue}>≈{modelData.expectedEvents >= 10 ? Math.round(modelData.expectedEvents) : modelData.expectedEvents.toFixed(2)}</Text>
-            </View>
-            <Text style={s.methodNote}>
-              Estimated with the Gutenberg-Richter frequency-magnitude relationship (using this
-              region's own b-value where enough historical data exists) applied to real USGS
-              earthquake data, adjusted for the stronger of two real activity signals — recent
-              M{modelData.refMag}+ clustering and microseismicity (M{modelData.microMag}+), each blended across
-              7/14/30/90-day windows to smooth out single-window noise — then combined with a
-              standard Poisson probability model. This is a statistical estimate from real past
-              activity — not a prediction. No scientific method can reliably forecast the timing of
-              a specific earthquake.
-            </Text>
-          </View>
-        )}
-
         {/* Real-Time Signal Score — real signals kept separate from the probability itself */}
         <Text style={s.sectionTitle}>📈 REAL-TIME SIGNAL SCORE</Text>
         {!activityData ? (
@@ -218,42 +160,51 @@ export default function FaultDetailScreen({ route, isPro }) {
           <View style={[s.methodCard, { borderColor: getRisk(activityData.activityScore / 100).bar + '66' }]}>
             <Text style={s.charIntro}>
               A separate, complementary indicator — not part of the Historical Activity Likelihood
-              above. Averages four real "current vs. this fault's own baseline" signals over the
-              last 90 days. 0 means nothing unusual; 100 means all four signals are strongly
-              elevated at once.
+              above. Averages four real "current vs. this fault's own baseline" signals. 0 means
+              nothing unusual; 100 means all four signals are strongly elevated at once.
             </Text>
             <Text style={[s.charProb, { color: getRisk(activityData.activityScore / 100).text }]}>
               {activityData.activityScore.toFixed(0)}<Text style={{ fontSize: 20 }}>/100</Text>
             </Text>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>M5.0+ activity</Text>
-              <Text style={s.methodValue}>{activityData.raw.m5RecentCount} recent vs {activityData.raw.m5ExpectedCount.toFixed(1)} expected ({activityData.raw.m5Ratio.toFixed(1)}x)</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>M6.0+ activity</Text>
-              <Text style={s.methodValue}>{activityData.raw.m6RecentCount} recent vs {activityData.raw.m6ExpectedCount.toFixed(1)} expected ({activityData.raw.m6Ratio.toFixed(1)}x)</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Seismic moment release</Text>
-              <Text style={s.methodValue}>{activityData.raw.momentRatio.toFixed(1)}x baseline</Text>
-            </View>
-            <View style={s.methodRow}>
-              <Text style={s.methodLabel}>Cluster trend (last 30d vs prior 30d)</Text>
-              <Text style={s.methodValue}>{activityData.raw.count0_30} vs {activityData.raw.count30_60} ({activityData.raw.growthRatio.toFixed(1)}x)</Text>
-            </View>
-            {depthTrend && (
-              <View style={s.methodRow}>
-                <Text style={s.methodLabel}>Depth trend (this window, informational)</Text>
-                <Text style={s.methodValue}>{depthTrend.deltaKm > 0 ? '+' : ''}{depthTrend.deltaKm.toFixed(1)} km ({depthTrend.deltaKm > 0 ? 'deeper' : 'shallower'}, n={depthTrend.sampleSize})</Text>
-              </View>
+            {showAdvanced && (
+              <>
+                <View style={s.methodRow}>
+                  <Text style={s.methodLabel}>M5.0+ activity</Text>
+                  <Text style={s.methodValue}>{activityData.raw.m5RecentCount} recent vs {activityData.raw.m5ExpectedCount.toFixed(1)} expected ({activityData.raw.m5Ratio.toFixed(1)}x)</Text>
+                </View>
+                <View style={s.methodRow}>
+                  <Text style={s.methodLabel}>M6.0+ activity</Text>
+                  <Text style={s.methodValue}>{activityData.raw.m6RecentCount} recent vs {activityData.raw.m6ExpectedCount.toFixed(1)} expected ({activityData.raw.m6Ratio.toFixed(1)}x)</Text>
+                </View>
+                <View style={s.methodRow}>
+                  <Text style={s.methodLabel}>Seismic moment release</Text>
+                  <Text style={s.methodValue}>{activityData.raw.momentRatio.toFixed(1)}x baseline</Text>
+                </View>
+                <View style={s.methodRow}>
+                  <Text style={s.methodLabel}>Acceleration (7d vs 90d rate)</Text>
+                  <Text style={s.methodValue}>{activityData.raw.growthRatio.toFixed(2)}x</Text>
+                </View>
+                <Text style={s.methodSubNote}>
+                  {activityData.raw.growthWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
+                </Text>
+                {depthTrend && (
+                  <View style={s.methodRow}>
+                    <Text style={s.methodLabel}>Depth trend (informational)</Text>
+                    <Text style={s.methodValue}>{depthTrend.deltaKm > 0 ? '+' : ''}{depthTrend.deltaKm.toFixed(1)} km ({depthTrend.deltaKm > 0 ? 'deeper' : 'shallower'}, n={depthTrend.sampleSize})</Text>
+                  </View>
+                )}
+                <Text style={s.methodNote}>
+                  Seismic moment uses the real Hanks-Kanamori relation (M0=10^(1.5M+9.1)), so large
+                  events weigh far more than an event count alone. Acceleration compares the most
+                  recent 7-day excess ratio to the 90-day baseline ratio — above 1x means activity
+                  is concentrated in the very recent past, not just elevated-and-flat. Depth trend
+                  is shown for transparency only — seismology has no settled rule for whether
+                  shallowing or deepening implies more or less risk, so it isn't scored. All values
+                  are real, live USGS data for this fault's region; this score is experimental and
+                  independent of the Historical Activity Likelihood above.
+                </Text>
+              </>
             )}
-            <Text style={s.methodNote}>
-              Seismic moment uses the real Hanks-Kanamori relation (M0=10^(1.5M+9.1)), so large
-              events weigh far more than an event count alone. Depth trend is shown for transparency
-              only — seismology has no settled rule for whether shallowing or deepening implies more
-              or less risk, so it isn't scored. All values are real, live USGS data for this fault's
-              region; this score is experimental and independent of the Historical Activity Likelihood above.
-            </Text>
           </View>
         )}
 
@@ -267,22 +218,88 @@ export default function FaultDetailScreen({ route, isPro }) {
                 last known major rupture, how likely is its <Text style={{ color: '#f0f6fc', fontWeight: '700' }}>next M{charData.magnitude}</Text> in this window?
               </Text>
               <Text style={[s.charProb, { color: charRisk.text }]}>{(charData.probability * 100).toFixed(1)}%</Text>
+              <Text style={s.methodSubNote}>Last major rupture: {charData.lastRuptureYear} (M{charData.magnitude})</Text>
+              {showAdvanced && (
+                <>
+                  <View style={s.methodRow}>
+                    <Text style={s.methodLabel}>Elapsed vs. average recurrence</Text>
+                    <Text style={s.methodValue}>{charData.elapsedYears} / {charData.recurrenceYears} yrs</Text>
+                  </View>
+                  <Text style={s.methodNote}>
+                    Uses the Brownian Passage Time renewal model — the same standard methodology behind
+                    published forecasts like UCERF's Bay Area estimates and GNS Science's Alpine Fault
+                    forecast — applied here to a single characteristic segment with publicly available
+                    parameters. This is a simplified, single-segment estimate, not an official hazard
+                    assessment; agencies' integrated multi-segment models may differ and should be
+                    treated as more authoritative for actual emergency planning.
+                    {charData.note ? `\n\n${charData.note}` : ''}
+                  </Text>
+                </>
+              )}
+            </View>
+          </>
+        )}
+
+        {/* Advanced calculation details toggle */}
+        <TouchableOpacity style={s.advancedToggle} onPress={() => setShowAdvanced(v => !v)}>
+          <Text style={s.advancedToggleText}>{showAdvanced ? '▾ HIDE' : '▸ SHOW'} ADVANCED CALCULATION DETAILS</Text>
+        </TouchableOpacity>
+
+        {showAdvanced && modelData && (
+          <>
+            <Text style={s.sectionTitle}>📊 HOW THIS IS CALCULATED</Text>
+            <View style={s.methodCard}>
               <View style={s.methodRow}>
-                <Text style={s.methodLabel}>Last known major rupture</Text>
-                <Text style={s.methodValue}>{charData.lastRuptureYear} (M{charData.magnitude})</Text>
+                <Text style={s.methodLabel}>Historical events analyzed</Text>
+                <Text style={s.methodValue}>{modelData.historicalCount} (M{modelData.refMag}+, last {modelData.historicalYears} yrs)</Text>
               </View>
               <View style={s.methodRow}>
-                <Text style={s.methodLabel}>Elapsed vs. average recurrence</Text>
-                <Text style={s.methodValue}>{charData.elapsedYears} / {charData.recurrenceYears} yrs</Text>
+                <Text style={s.methodLabel}>Data confidence</Text>
+                <Text style={[s.methodValue, {
+                  color: modelData.confidence === 'high' ? '#22c55e' : modelData.confidence === 'moderate' ? '#eab308' : '#f87171',
+                }]}>{modelData.confidence.toUpperCase()}</Text>
+              </View>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Regional b-value</Text>
+                <Text style={s.methodValue}>
+                  {modelData.bValue.toFixed(2)}{modelData.bValueIsDefault ? ' (global default)' : ` (n=${modelData.bValueSampleSize})`}
+                </Text>
+              </View>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Recent activity (7/14/30/90d blend)</Text>
+                <Text style={s.methodValue}>{modelData.clusterMultiplier.toFixed(1)}x baseline</Text>
+              </View>
+              <Text style={s.methodSubNote}>
+                {modelData.clusterWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
+              </Text>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Microseismicity (M{modelData.microMag}+, 7/14/30/90d blend)</Text>
+                <Text style={s.methodValue}>{modelData.microMultiplier.toFixed(1)}x baseline</Text>
+              </View>
+              <Text style={s.methodSubNote}>
+                {modelData.microWindows.map(w => `${w.days}d: ${w.count}ev (${w.ratio.toFixed(1)}x)`).join('   ')}
+              </Text>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Observed annual rate (M{modelData.refMag}+)</Text>
+                <Text style={s.methodValue}>{modelData.lambdaRef.toFixed(3)}/yr</Text>
+              </View>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Adjusted rate at {MAG_OPTIONS[magIdx]}</Text>
+                <Text style={s.methodValue}>{modelData.lambdaTarget.toFixed(4)}/yr</Text>
+              </View>
+              <View style={s.methodRow}>
+                <Text style={s.methodLabel}>Expected events in this window</Text>
+                <Text style={s.methodValue}>≈{modelData.expectedEvents >= 10 ? Math.round(modelData.expectedEvents) : modelData.expectedEvents.toFixed(2)}</Text>
               </View>
               <Text style={s.methodNote}>
-                Uses the Brownian Passage Time renewal model — the same standard methodology behind
-                published forecasts like UCERF's Bay Area estimates and GNS Science's Alpine Fault
-                forecast — applied here to a single characteristic segment with publicly available
-                parameters. This is a simplified, single-segment estimate, not an official hazard
-                assessment; agencies' integrated multi-segment models may differ and should be
-                treated as more authoritative for actual emergency planning.
-                {charData.note ? `\n\n${charData.note}` : ''}
+                Estimated with the Gutenberg-Richter frequency-magnitude relationship (using this
+                region's own b-value where enough historical data exists) applied to real USGS
+                earthquake data, adjusted for the stronger of two real activity signals — recent
+                M{modelData.refMag}+ clustering and microseismicity (M{modelData.microMag}+), each blended across
+                7/14/30/90-day windows to smooth out single-window noise — then combined with a
+                standard Poisson probability model. This is a statistical estimate from real past
+                activity — not a prediction. No scientific method can reliably forecast the timing of
+                a specific earthquake.
               </Text>
             </View>
           </>
@@ -335,6 +352,8 @@ const s = StyleSheet.create({
   methodValue:     { fontSize: 11, color: '#f0f6fc', fontFamily: 'monospace', fontWeight: '700' },
   methodNote:      { fontSize: 10, color: '#6e7681', marginTop: 4, fontFamily: 'monospace', lineHeight: 15 },
   methodSubNote:   { fontSize: 9, color: '#4a5568', marginBottom: 8, fontFamily: 'monospace' },
+  advancedToggle:  { marginHorizontal: 14, marginTop: 6, marginBottom: 6, paddingVertical: 10, borderRadius: 7, borderWidth: 1, borderColor: '#30363d', alignItems: 'center' },
+  advancedToggleText: { fontSize: 10, color: '#58a6ff', fontWeight: '700', letterSpacing: 1, fontFamily: 'monospace' },
   charCard:        { marginHorizontal: 14, marginBottom: 6, backgroundColor: '#0f1318', borderRadius: 8, padding: 14, borderWidth: 1 },
   charIntro:       { fontSize: 11, color: '#8b949e', fontFamily: 'monospace', lineHeight: 16, marginBottom: 10 },
   charProb:        { fontSize: 36, fontWeight: '800', fontFamily: 'monospace', marginBottom: 10 },

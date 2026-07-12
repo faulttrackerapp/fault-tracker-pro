@@ -4,12 +4,13 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator }     from '@react-navigation/stack';
 import { Ionicons }                 from '@expo/vector-icons';
 
-import HomeScreen        from './screens/HomeScreen';
-import FaultDetailScreen from './screens/FaultDetailScreen';
-import RankingsScreen    from './screens/RankingsScreen';
-import AlertsScreen      from './screens/AlertsScreen';
-import MapScreen         from './screens/MapScreen';
-import ProScreen         from './screens/ProScreenSimple';
+import HomeScreen             from './screens/HomeScreen';
+import FaultDetailScreen      from './screens/FaultDetailScreen';
+import RankingsScreen         from './screens/RankingsScreen';
+import AlertsScreen           from './screens/AlertsScreen';
+import MapScreen              from './screens/MapScreen';
+import ProScreen              from './screens/ProScreenSimple';
+import GlobalConditionsScreen from './screens/GlobalConditionsScreen';
 
 const Tab   = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -37,6 +38,9 @@ function HomeStack({ isPro, onUpgrade }) {
       </Stack.Screen>
       <Stack.Screen name="Rankings" options={{ title: 'ALL FAULTS' }}>
         {props => <RankingsScreen {...props} />}
+      </Stack.Screen>
+      <Stack.Screen name="GlobalConditions" options={{ title: 'GLOBAL CONDITIONS' }}>
+        {props => <GlobalConditionsScreen {...props} />}
       </Stack.Screen>
     </Stack.Navigator>
   );

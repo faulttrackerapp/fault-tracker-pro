@@ -1,4 +1,4 @@
-import { TF_DAYS, MAG_VALUES, CHARACTERISTIC_DATA } from '../constants/faults';
+import { TF_DAYS, MAG_VALUES, CHARACTERISTIC_DATA, FAULTS } from '../constants/faults';
 
 // ─── FETCH WITH TIMEOUT ────────────────────────────────────────────────────────
 // Plain fetch() can hang indefinitely on a slow/dead connection. Every USGS
@@ -330,34 +330,6 @@ export function computeSeismicMoment(magnitudes) {
   return magnitudes.reduce((sum, m) => sum + Math.pow(10, 1.5 * m + 9.1), 0);
 }
 
-// Generalized recent-window count query (fetchRecentCount is the days-ago=0
-// special case of this), used for the cluster-growth-trend comparison below.
-export async function fetchCountInWindow(bbox, refMag, daysAgoStart, daysAgoEnd) {
-  const key = `${bbox.join(',')}_${refMag}_${daysAgoStart}_${daysAgoEnd}_window`;
-  if (rateCache.has(key)) return rateCache.get(key);
-
-  const [minLon, minLat, maxLon, maxLat] = bbox;
-  const end   = new Date(Date.now() - daysAgoStart * 86400000).toISOString();
-  const start = new Date(Date.now() - daysAgoEnd * 86400000).toISOString();
-  const url =
-    `https://earthquake.usgs.gov/fdsnws/event/1/count?format=text` +
-    `&starttime=${start}&endtime=${end}` +
-    `&minmagnitude=${refMag}` +
-    `&minlatitude=${minLat}&maxlatitude=${maxLat}` +
-    `&minlongitude=${minLon}&maxlongitude=${maxLon}`;
-
-  const result = { count: 0, days: daysAgoEnd - daysAgoStart };
-  try {
-    const res  = await fetchWithTimeout(url);
-    const text = await res.text();
-    result.count = parseInt(text, 10) || 0;
-  } catch (e) {
-    console.log('fetchCountInWindow error:', e);
-  }
-  rateCache.set(key, result);
-  return result;
-}
-
 // Depth migration: a real, objective statistic (average depth of the more
 // recent half of a set of real events vs. the earlier half) — NOT scored or
 // folded into the activity score, since there's no settled, general rule in
@@ -398,20 +370,29 @@ export async function estimateActivityScore(fault, refMag = 4.5) {
   const bbox = fault.bbox;
   const lookbackYears = 20;
 
-  const [baseline, recent90, base5, recent5, base6, recent6, window0_30, window30_60] =
-    await Promise.all([
-      fetchHistoricalRate(bbox, refMag, lookbackYears),
-      fetchRecentCount(bbox, refMag, 90),
-      fetchHistoricalRate(bbox, 5.0, lookbackYears),
-      fetchRecentCount(bbox, 5.0, 90),
-      fetchHistoricalRate(bbox, 6.0, lookbackYears),
-      fetchRecentCount(bbox, 6.0, 90),
-      fetchCountInWindow(bbox, refMag, 0, 30),
-      fetchCountInWindow(bbox, refMag, 30, 60),
-    ]);
+  const [baseline, base5, recent5, base6, recent6] = await Promise.all([
+    fetchHistoricalRate(bbox, refMag, lookbackYears),
+    fetchHistoricalRate(bbox, 5.0, lookbackYears),
+    fetchRecentCount(bbox, 5.0, 90),
+    fetchHistoricalRate(bbox, 6.0, lookbackYears),
+    fetchRecentCount(bbox, 6.0, 90),
+  ]);
+  const lambdaRef = baseline.years > 0 ? baseline.count / baseline.years : 0;
+
+  // Real acceleration/deceleration trend: reuses the same real multi-window
+  // (7/14/30/90d) excess-ratio data as the probability model's clustering
+  // signal, rather than one crude before/after snapshot. Comparing the
+  // shortest window's ratio to the longest window's is a real, standard way
+  // to see whether excess activity is concentrated in the very recent past
+  // (accelerating) or spread evenly across the full 90 days (flat/baseline).
+  const clusterResult = await computeMultiWindowMultiplier(bbox, refMag, lambdaRef, 5);
+  const shortWindow = clusterResult.windows[0];                          // 7d
+  const longWindow  = clusterResult.windows[clusterResult.windows.length - 1]; // 90d
+  const growthRatio = shortWindow.ratio / Math.max(longWindow.ratio, 0.1);
+
   // Real magnitudes in the last 90 days, sized to the real recent count so
   // large active faults don't get silently truncated.
-  const recentMags = await fetchMagnitudes(bbox, refMag, 90 / 365, recent90.count);
+  const recentMags = await fetchMagnitudes(bbox, refMag, 90 / 365, longWindow.count);
 
   // M5+ / M6+ spike signals: same real excess-ratio-vs-baseline logic used
   // for the main clustering signal, at magnitudes large enough that a spike
@@ -433,11 +414,6 @@ export async function estimateActivityScore(fault, refMag = 4.5) {
   const recentMoment = computeSeismicMoment(recentMags);
   const momentRatio = recentMoment / Math.max(expectedMoment90d, 1e6);
 
-  // Cluster growth: is the rate in the most recent 30 days higher than the
-  // prior 30 days (days 30-60 ago)? >1 means activity is accelerating, not
-  // just elevated-and-flat.
-  const growthRatio = window0_30.count / Math.max(window30_60.count, 0.5);
-
   const subScores = {
     m5Spike: ratioToSubScore(ratio5),
     m6Spike: ratioToSubScore(ratio6),
@@ -453,9 +429,95 @@ export async function estimateActivityScore(fault, refMag = 4.5) {
       m5RecentCount: recent5.count, m5ExpectedCount: expected5, m5Ratio: ratio5,
       m6RecentCount: recent6.count, m6ExpectedCount: expected6, m6Ratio: ratio6,
       recentMoment, expectedMoment: expectedMoment90d, momentRatio,
-      count0_30: window0_30.count, count30_60: window30_60.count, growthRatio,
+      growthWindows: clusterResult.windows, growthRatio,
     },
   };
+}
+
+// ─── GLOBAL CONDITIONS DASHBOARD ───────────────────────────────────────────────
+// The full Real-Time Signal Score is ~9 API calls per fault — fine for one
+// fault at a time, but a 20-fault dashboard at that rate would be ~180
+// concurrent requests, the exact timeout failure mode fixed earlier for list
+// screens. This is a cheap 2-call-per-fault version (real data, just a
+// single-window signal instead of the full multi-signal blend) sized for
+// checking all 20 faults at once.
+export async function estimateQuickActivityLevel(fault) {
+  const { count, years } = await fetchHistoricalRate(fault.bbox, 4.5, 20);
+  const recent = await fetchRecentCount(fault.bbox, 4.5, 7);
+  const lambdaRef  = years > 0 ? count / years : 0;
+  const expected7d = lambdaRef * (7 / 365);
+  const ratio = recent.count / Math.max(expected7d, 0.1);
+
+  let level = 'normal';
+  if (ratio >= 3) level = 'high';
+  else if (ratio >= 1.5) level = 'elevated';
+
+  return { ratio, level, recentCount: recent.count, expectedCount: expected7d };
+}
+
+export async function fetchGlobalConditions() {
+  const [faultLevels, largestToday] = await Promise.all([
+    Promise.all(FAULTS.map(async f => ({ fault: f, ...(await estimateQuickActivityLevel(f)) }))),
+    fetchUSGSGlobal(2.5, 1),
+  ]);
+
+  const counts = { normal: 0, elevated: 0, high: 0 };
+  let mostActive = faultLevels[0];
+  for (const fl of faultLevels) {
+    counts[fl.level]++;
+    if (fl.ratio > mostActive.ratio) mostActive = fl;
+  }
+
+  return {
+    counts,
+    faultLevels,
+    mostActiveFault: mostActive.fault,
+    mostActiveRatio: mostActive.ratio,
+    largestQuakeToday: largestToday[0] || null,
+  };
+}
+
+// ─── SPACE WEATHER (real NOAA data — NOT an established earthquake factor) ────
+// Real, live data from NOAA's Space Weather Prediction Center. Included for
+// a general "conditions" overview only. IMPORTANT: there is no credible
+// scientific evidence linking geomagnetic activity to earthquake triggering —
+// this must never be presented as an earthquake risk factor.
+export async function fetchSpaceWeather() {
+  try {
+    const res  = await fetchWithTimeout('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');
+    const json = await res.json();
+    const latest = json[json.length - 1];
+    return { kp: latest?.kp_index ?? null, estimatedKp: latest?.estimated_kp ?? null, time: latest?.time_tag ?? null };
+  } catch (e) {
+    console.log('fetchSpaceWeather error:', e);
+    return null;
+  }
+}
+
+// ─── MOON PHASE (real astronomical calculation — NOT an established         ───
+// ─── earthquake factor) ─────────────────────────────────────────────────────
+// Standard synodic-month calculation (no API needed — pure astronomy).
+// Included for a general "conditions" overview only. Real research on lunar
+// tidal triggering of earthquakes is weak/contested at best — this must
+// never be presented as a reliable earthquake risk factor.
+export function computeMoonPhase() {
+  const synodicMonth = 29.53058867; // days
+  const knownNewMoon = Date.UTC(2000, 0, 6, 18, 14); // Jan 6, 2000, 18:14 UTC
+  const daysSinceNew = (Date.now() - knownNewMoon) / 86400000;
+  const phase = ((daysSinceNew % synodicMonth) + synodicMonth) % synodicMonth / synodicMonth; // 0=new, 0.5=full
+  const illumination = (1 - Math.cos(2 * Math.PI * phase)) / 2; // 0-1
+
+  let label = 'New Moon';
+  if (phase < 0.03 || phase > 0.97) label = 'New Moon';
+  else if (phase < 0.22) label = 'Waxing Crescent';
+  else if (phase < 0.28) label = 'First Quarter';
+  else if (phase < 0.47) label = 'Waxing Gibbous';
+  else if (phase < 0.53) label = 'Full Moon';
+  else if (phase < 0.72) label = 'Waning Gibbous';
+  else if (phase < 0.78) label = 'Last Quarter';
+  else label = 'Waning Crescent';
+
+  return { illumination, phase, label };
 }
 
 // ─── USGS API ─────────────────────────────────────────────────────────────────
