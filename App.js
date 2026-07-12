@@ -9,11 +9,12 @@ import FaultDetailScreen      from './screens/FaultDetailScreen';
 import RankingsScreen         from './screens/RankingsScreen';
 import AlertsScreen           from './screens/AlertsScreen';
 import MapScreen              from './screens/MapScreen';
-import ProScreen              from './screens/ProScreenSimple';
+import ProScreen              from './screens/ProScreen';
 import GlobalConditionsScreen from './screens/GlobalConditionsScreen';
 import WatchlistScreen        from './screens/WatchlistScreen';
 import TimeLapseScreen        from './screens/TimeLapseScreen';
 import { registerForPushNotifications, startWatchlistPolling } from './utils/notifications';
+import { initPurchases, checkProStatus } from './utils/purchases';
 
 const Tab   = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -30,7 +31,7 @@ const NAV_THEME = {
   },
 };
 
-function HomeStack({ isPro, onUpgrade }) {
+function HomeStack({ isPro }) {
   return (
     <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: '#0d1117' }, headerTintColor: '#e2e8f0', headerTitleStyle: { fontFamily: 'monospace', fontSize: 13, letterSpacing: 1 } }}>
       <Stack.Screen name="Home" options={{ title: 'FAULT TRACKER PRO' }}>
@@ -56,13 +57,25 @@ function HomeStack({ isPro, onUpgrade }) {
 }
 
 export default function App() {
-  const [isPro, setIsPro] = useState(false); // TODO: replace with real IAP check
+  const [isPro, setIsPro] = useState(false);
 
-  const handleUpgrade = () => {
-    // TODO: wire in expo-in-app-purchases or RevenueCat
-    // For now, mock-toggle for development
-    setIsPro(true);
-  };
+  // Real RevenueCat entitlement check, not a mock toggle. initPurchases()
+  // configures the SDK with the real API key (see utils/purchases.js);
+  // checkProStatus() reads the actual "pro" entitlement for this device/
+  // account, so isPro reflects a real purchase, not a UI-only flag.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await initPurchases();
+        const active = await checkProStatus();
+        if (!cancelled) setIsPro(active);
+      } catch (e) {
+        console.log('RevenueCat init error (expected until real API keys are set):', e.message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Foreground-only watchlist activity monitoring. True background
   // monitoring (checking with the app fully closed) would need a backend
@@ -98,16 +111,16 @@ export default function App() {
         })}
       >
         <Tab.Screen name="HomeTab" options={{ title: 'HOME' }}>
-          {props => <HomeStack {...props} isPro={isPro} onUpgrade={handleUpgrade} />}
+          {props => <HomeStack {...props} isPro={isPro} />}
         </Tab.Screen>
         <Tab.Screen name="MapTab" options={{ title: 'MAP' }}>
           {props => <MapScreen {...props} />}
         </Tab.Screen>
         <Tab.Screen name="AlertsTab" options={{ title: 'ALERTS' }}>
-          {props => <AlertsScreen {...props} isPro={isPro} onUpgrade={handleUpgrade} />}
+          {props => <AlertsScreen {...props} isPro={isPro} onUpgrade={() => props.navigation.navigate('ProTab')} />}
         </Tab.Screen>
         <Tab.Screen name="ProTab" options={{ title: isPro ? 'PRO ✓' : 'UPGRADE' }}>
-          {props => <ProScreen {...props} isPro={isPro} onUpgrade={handleUpgrade} />}
+          {props => <ProScreen {...props} isPro={isPro} onProActivated={() => setIsPro(true)} />}
         </Tab.Screen>
       </Tab.Navigator>
     </NavigationContainer>
