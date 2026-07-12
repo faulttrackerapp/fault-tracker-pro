@@ -21,7 +21,9 @@ export default function RankingsScreen({ route, navigation }) {
     return () => { cancelled = true; };
   }, [tfIdx, magIdx]);
 
-  const sorted = [...FAULTS].sort((a, b) => (probs[b.id] || 0) - (probs[a.id] || 0));
+  const sorted = [...FAULTS].sort((a, b) =>
+    (probs[b.id] || 0) - (probs[a.id] || 0) || a.id.localeCompare(b.id)
+  );
   const medals = ['🥇','🥈','🥉'];
 
   return (

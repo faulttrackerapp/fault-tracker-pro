@@ -322,7 +322,16 @@ export async function fetchUSGSGlobal(minMag, days) {
     `&orderby=magnitude&limit=20`;
   const res  = await fetchWithTimeout(url);
   const json = await res.json();
-  return json.features || [];
+  const features = json.features || [];
+  // USGS's own orderby=magnitude doesn't guarantee a stable tie-break for
+  // equal magnitudes, so ties can silently swap order between identical
+  // requests. Enforce a deterministic order ourselves: magnitude desc, then
+  // most recent first, then event id as a final tiebreaker.
+  return [...features].sort((a, b) =>
+    (b.properties?.mag ?? 0) - (a.properties?.mag ?? 0) ||
+    (b.properties?.time ?? 0) - (a.properties?.time ?? 0) ||
+    (a.id ?? '').localeCompare(b.id ?? '')
+  );
 }
 
 export async function fetchNearbyEvents(lat, lon, radiusKm, minMag, days) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, ActivityIndicator,
   StyleSheet, RefreshControl, StatusBar,
@@ -16,32 +16,41 @@ export default function HomeScreen({ navigation, isPro }) {
   const [refreshing,  setRefreshing] = useState(false);
   const [error,       setError]      = useState(null);
 
+  // Guards against a stale, slow-to-resolve request (e.g. an older tfIdx/magIdx
+  // selection, or an overlapping pull-to-refresh) overwriting fresher state —
+  // only the most recently started call is allowed to commit its results.
+  const requestIdRef = useRef(0);
+
   const load = useCallback(async (isRefresh = false) => {
+    const myId = ++requestIdRef.current;
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError(null);
     try {
       const events = await fetchUSGSGlobal(MAG_VALUES[magIdx], TF_DAYS[tfIdx]);
-      setGlobalTop(events.slice(0, 5));
       const probs = {};
       await Promise.all(FAULTS.map(async f => {
         probs[f.id] = (await estimateFaultProbabilityQuick(f, tfIdx, magIdx)).probability;
       }));
-      setFaultProbs(probs);
+      if (requestIdRef.current === myId) {
+        setGlobalTop(events.slice(0, 5));
+        setFaultProbs(probs);
+      }
     } catch (e) {
-      setError('Could not reach USGS.');
+      if (requestIdRef.current === myId) setError('Could not reach USGS.');
       const probs = {};
       await Promise.all(FAULTS.map(async f => {
         probs[f.id] = (await estimateFaultProbabilityQuick(f, tfIdx, magIdx)).probability;
       }));
-      setFaultProbs(probs);
+      if (requestIdRef.current === myId) setFaultProbs(probs);
     }
-    setLoading(false);
-    setRefreshing(false);
+    if (requestIdRef.current === myId) { setLoading(false); setRefreshing(false); }
   }, [tfIdx, magIdx]);
 
   useEffect(() => { load(); }, [load]);
 
-  const sortedFaults = [...FAULTS].sort((a, b) => (faultProbs[b.id] || 0) - (faultProbs[a.id] || 0));
+  const sortedFaults = [...FAULTS].sort((a, b) =>
+    (faultProbs[b.id] || 0) - (faultProbs[a.id] || 0) || a.id.localeCompare(b.id)
+  );
   const top5 = sortedFaults.slice(0, 5);
 
   return (
