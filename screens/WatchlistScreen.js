@@ -4,9 +4,9 @@ import { useFocusEffect } from '@react-navigation/native';
 import { FAULTS, TYPE_COLORS } from '../constants/faults';
 import { estimateFaultProbabilityQuick, estimateActivityScore, getRisk } from '../utils/seismic';
 import { generateActivitySummary } from '../utils/summaries';
-import { getWatchlist, removeFromWatchlist } from '../utils/watchlist';
+import { getWatchlist, removeFromWatchlist, WATCHLIST_FREE_LIMIT } from '../utils/watchlist';
 
-export default function WatchlistScreen({ navigation }) {
+export default function WatchlistScreen({ navigation, isPro }) {
   const [watchedIds, setWatchedIds] = useState(null);
   const [data,        setData]      = useState({});
 
@@ -48,6 +48,19 @@ export default function WatchlistScreen({ navigation }) {
         </View>
       ) : (
         <ScrollView>
+          {!isPro && (
+            <View style={s.capBanner}>
+              <Text style={s.capBannerText}>
+                {watchedFaults.length}/{WATCHLIST_FREE_LIMIT} faults watched (free limit)
+                {watchedFaults.length >= WATCHLIST_FREE_LIMIT ? ' — ' : ''}
+              </Text>
+              {watchedFaults.length >= WATCHLIST_FREE_LIMIT && (
+                <TouchableOpacity onPress={() => navigation.navigate('ProTab')}>
+                  <Text style={s.capBannerLink}>Upgrade for unlimited →</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
           {watchedFaults.map(f => {
             const d = data[f.id];
             const risk = d ? getRisk(d.prob) : null;
@@ -98,6 +111,9 @@ const s = StyleSheet.create({
   emptyIcon:    { fontSize: 40, marginBottom: 12 },
   emptyTitle:   { fontSize: 14, color: '#f0f6fc', fontWeight: '700', fontFamily: 'monospace', marginBottom: 6 },
   emptyText:    { fontSize: 12, color: '#6e7681', fontFamily: 'monospace', textAlign: 'center' },
+  capBanner:    { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', margin: 14, marginBottom: 0, padding: 10, backgroundColor: '#1a1225', borderRadius: 7, borderWidth: 1, borderColor: '#7c3aed55' },
+  capBannerText:{ fontSize: 10, color: '#a78bfa', fontFamily: 'monospace' },
+  capBannerLink:{ fontSize: 10, color: '#58a6ff', fontFamily: 'monospace', fontWeight: '700' },
   card:         { margin: 14, marginBottom: 0, backgroundColor: '#0f1318', borderRadius: 10, borderWidth: 1, borderColor: '#1e2530', padding: 14 },
   cardHeader:   { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
   faultName:    { fontSize: 14, color: '#f0f6fc', fontWeight: '700', fontFamily: 'monospace' },

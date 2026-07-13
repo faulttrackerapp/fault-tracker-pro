@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  ActivityIndicator, StyleSheet,
+  ActivityIndicator, StyleSheet, Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { FAULTS, MAG_OPTIONS, TIMEFRAMES, TF_DAYS, MAG_VALUES, TYPE_COLORS } from '../constants/faults';
 import { estimateFaultProbability, estimateCharacteristicProbability, estimateActivityScore, computeDepthTrend, fetchUSGSFault, getRisk, magColor, timeAgo } from '../utils/seismic';
 import { generateActivitySummary, generateChangeExplanation } from '../utils/summaries';
-import { isWatchlisted, toggleWatchlist } from '../utils/watchlist';
+import { isWatchlisted, toggleWatchlist, WATCHLIST_FREE_LIMIT } from '../utils/watchlist';
+import { exportEventsCSV } from '../utils/export';
 
 export default function FaultDetailScreen({ route, navigation, isPro }) {
   const { faultId, tfIdx: initTf = 0, magIdx: initMag = 3 } = route.params || {};
@@ -80,8 +81,36 @@ export default function FaultDetailScreen({ route, navigation, isPro }) {
   }, [faultId]);
 
   const handleToggleWatch = async () => {
-    setWatched(v => !v); // optimistic
-    await toggleWatchlist(faultId);
+    const result = await toggleWatchlist(faultId, isPro);
+    if (result.blocked) {
+      Alert.alert(
+        'Watchlist Full',
+        `Free accounts can watch up to ${WATCHLIST_FREE_LIMIT} faults. Upgrade to Pro for unlimited watchlists.`,
+        [{ text: 'OK' }, { text: 'Upgrade', onPress: () => navigation.navigate('ProTab') }]
+      );
+      return;
+    }
+    setWatched(result.watched);
+  };
+
+  const handleExportCSV = async () => {
+    if (!isPro) {
+      Alert.alert(
+        'Pro Feature',
+        'CSV export of full event history is a Pro feature.',
+        [{ text: 'OK' }, { text: 'Upgrade', onPress: () => navigation.navigate('ProTab') }]
+      );
+      return;
+    }
+    if (liveEvents.length === 0) {
+      Alert.alert('Nothing to Export', 'No events in the current window.');
+      return;
+    }
+    try {
+      await exportEventsCSV(fault, liveEvents);
+    } catch (e) {
+      Alert.alert('Export Failed', e.message || 'Could not export events.');
+    }
   };
 
   if (!fault) return <View style={s.container}><Text style={{ color: '#fff' }}>Fault not found.</Text></View>;
@@ -167,7 +196,13 @@ export default function FaultDetailScreen({ route, navigation, isPro }) {
         </View>
 
         {/* Live Events */}
-        <Text style={s.sectionTitle}>📡 NEARBY USGS EVENTS ({liveEvents.length})</Text>
+        <View style={s.eventsSectionHeader}>
+          <Text style={[s.sectionTitle, { marginHorizontal: 0, marginTop: 0, marginBottom: 0 }]}>📡 NEARBY USGS EVENTS ({liveEvents.length})</Text>
+          <TouchableOpacity style={s.exportBtn} onPress={handleExportCSV}>
+            <Ionicons name={isPro ? 'download-outline' : 'lock-closed-outline'} size={12} color="#58a6ff" />
+            <Text style={s.exportBtnText}>CSV</Text>
+          </TouchableOpacity>
+        </View>
         {liveEvents.length === 0 && !loading && (
           <View style={s.emptyCard}><Text style={s.emptyText}>No events in this window. Try a lower magnitude.</Text></View>
         )}
@@ -390,6 +425,9 @@ const s = StyleSheet.create({
   pillText:        { fontSize: 10, color: '#6e7681', fontFamily: 'monospace' },
   pillTextActive:  { color: '#58a6ff' },
   sectionTitle:    { fontSize: 10, color: '#6e7681', letterSpacing: 1.2, marginHorizontal: 14, marginTop: 18, marginBottom: 8, fontFamily: 'monospace' },
+  eventsSectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 14, marginTop: 18, marginBottom: 8 },
+  exportBtn:       { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5, borderWidth: 1, borderColor: '#30363d' },
+  exportBtnText:   { fontSize: 9, color: '#58a6ff', fontWeight: '700', fontFamily: 'monospace' },
   eventCard:       { marginHorizontal: 14, marginBottom: 5, backgroundColor: '#0f1318', borderRadius: 7, padding: 10, borderLeftWidth: 3 },
   eventRow:        { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   eventMag:        { fontSize: 14, fontWeight: '700', fontFamily: 'monospace' },

@@ -14,12 +14,10 @@ import {
 } from '../utils/purchases';
 
 const FEATURES = [
-  { icon: '📡', title: 'Unlimited Live Events',   sub: 'Full USGS history, no cap',              pro: true  },
   { icon: '🔔', title: 'Proximity Push Alerts',   sub: 'Real-time alerts when EQ hits near you', pro: true  },
-  { icon: '🗺️',  title: 'All 20 Fault Systems',   sub: 'Full historical-data likelihood breakdown', pro: true  },
-  { icon: '📥', title: 'CSV / PDF Export',        sub: 'Download your data anytime',             pro: true  },
-  { icon: '📈', title: 'Historical Trend Charts', sub: '30-day and 1-year activity graphs',       pro: true  },
-  { icon: '🔕', title: 'Ad-Free Forever',         sub: 'Zero ads, ever',                         pro: true  },
+  { icon: '📡', title: 'Full Event History',      sub: 'Unlimited nearby events per fault (free: 3)', pro: true  },
+  { icon: '📥', title: 'CSV Export',              sub: 'Download event history for any fault',    pro: true  },
+  { icon: '⭐', title: 'Unlimited Watchlist',      sub: 'Track as many faults as you want (free: 3)', pro: true  },
   { icon: '⚡', title: 'Top 5 Live Events',       sub: 'Global M4.5+ feed',                      pro: false },
   { icon: '🏆', title: 'Top 5 Fault Rankings',    sub: 'Likelihood leaderboard',                pro: false },
   { icon: '🔍', title: '3 Nearby Events Preview', sub: 'Limited event history',                  pro: false },

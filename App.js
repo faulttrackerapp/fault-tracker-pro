@@ -47,7 +47,7 @@ function HomeStack({ isPro }) {
         {props => <GlobalConditionsScreen {...props} />}
       </Stack.Screen>
       <Stack.Screen name="Watchlist" options={{ title: 'MY WATCHLIST' }}>
-        {props => <WatchlistScreen {...props} />}
+        {props => <WatchlistScreen {...props} isPro={isPro} />}
       </Stack.Screen>
       <Stack.Screen name="TimeLapse" options={{ title: 'TIME-LAPSE' }}>
         {props => <TimeLapseScreen {...props} />}
