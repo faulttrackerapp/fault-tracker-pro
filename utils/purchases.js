@@ -17,8 +17,8 @@ import Purchases, { PurchasesPackageType, LOG_LEVEL } from 'react-native-purchas
 import { Platform } from 'react-native';
 
 // ─── YOUR KEYS (replace these) ───────────────────────────────────────────────
-const REVENUECAT_API_KEY_IOS     = 'appl_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
-const REVENUECAT_API_KEY_ANDROID = 'goog_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
+const REVENUECAT_API_KEY_IOS     = 'appl_IvrtHGfNXIuzXJHETqmaWDmfNHE';
+const REVENUECAT_API_KEY_ANDROID = 'goog_LgqpvLjcgcphjovmaebeDguRmSf';
 
 // Product IDs — must match exactly what you create in App Store Connect / Play Console
 export const PRODUCT_IDS = {
